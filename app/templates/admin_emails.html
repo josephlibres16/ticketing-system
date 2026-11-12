@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Email log - Helpdesk{% endblock %}
+{% block content %}
+<h1>Email log <span class="muted">({{ total }})</span></h1>
+<p class="muted intro">Inbound and outbound messages the app recorded, with their ticket and any delivery error. Filter by direction or status.</p>
+<form class="filter-bar" method="get" action="/admin/emails">
+  <div class="grid filter-grid">
+    <select name="direction" aria-label="Direction">
+      <option value="">Any direction</option>
+      {% for d in directions %}<option value="{{ d }}" {% if filters.direction == d %}selected{% endif %}>{{ d|label }}</option>{% endfor %}
+    </select>
+    <select name="status" aria-label="Status">
+      <option value="">Any status</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s|label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="filter-actions"><button type="submit" class="filter-submit">Filter</button></div>
+</form>
+
+{% if rows %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>When</th><th>Dir</th><th>Kind</th><th>Status</th><th>Ticket</th><th>From</th><th>To</th><th>Subject</th><th>Tries</th><th>Error</th></tr></thead>
+  <tbody>
+    {% for e, number in rows %}
+    <tr>
+      <td>{{ e.created_at|localtime }}</td>
+      <td>{{ e.direction }}</td>
+      <td>{{ e.kind|label }}</td>
+      <td>{{ e.status }}</td>
+      <td>{% if number %}<a href="/tickets/{{ number }}">{{ number }}</a>{% else %}-{% endif %}</td>
+      <td>{{ e.from_addr }}</td>
+      <td>{{ e.to_addr }}</td>
+      <td>{{ e.subject }}</td>
+      <td>{{ e.attempts }}</td>
+      <td>{{ e.error or "" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="pager">
+  {% if prev_url %}<a href="{{ prev_url }}">Previous</a>{% endif %}
+  Page {{ page }} of {{ pages }}
+  {% if next_url %}<a href="{{ next_url }}">Next</a>{% endif %}
+</p>
+{% else %}
+<div class="empty-state">
+  <p><strong>No emails match these filters</strong></p>
+  <p>Choose "Any direction" and "Any status" to see the full log.</p>
+</div>
+{% endif %}
+{% endblock %}

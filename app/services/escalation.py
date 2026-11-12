@@ -127,17 +127,21 @@ def _e4(db: Session, now: datetime) -> int:
     admins = _active_admins(db)
     rows = db.scalars(select(Ticket).where(Ticket.status == "triage", Ticket.escalation_level == 0)).all()
     for t in rows:
-        if now - t.created_at <= TRIAGE_ESCALATE_AFTER:
+        # 2 h, or the priority's stale window when that is shorter (urgent: 1 h)
+        limit = min(TRIAGE_ESCALATE_AFTER, _stale_window(t.priority) or TRIAGE_ESCALATE_AFTER)
+        if now - t.created_at <= limit:
             continue
+        hours = int(limit.total_seconds() // 3600)
+        after = f"after {hours} hour{'s' if hours != 1 else ''}"
         t.escalation_level = 1
         t.last_escalated_at = now
         t.updated_at = now
         tickets.add_history(
             db, t, "escalation", actor_label="system",
-            note="Escalated: still in triage after 2 hours; admins notified", now=now,
+            note=f"Escalated: still in triage {after}; admins notified", now=now,
         )
         for admin in admins:
-            outbox.queue_escalation_email(db, t, admin, "Still waiting in the triage queue after 2 hours", now)
+            outbox.queue_escalation_email(db, t, admin, f"Still waiting in the triage queue {after}", now)
         n += 1
     db.flush()
     return n

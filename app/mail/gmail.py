@@ -115,9 +115,14 @@ class GmailGateway:
     def mark_processed(self, gmail_id: str) -> None:
         with self._lock:
             label = self._label_id()
-            self.service.users().messages().modify(
-                userId="me", id=gmail_id, body={"addLabelIds": [label], "removeLabelIds": ["UNREAD"]}
-            ).execute()
+            try:
+                self.service.users().messages().modify(
+                    userId="me", id=gmail_id, body={"addLabelIds": [label], "removeLabelIds": ["UNREAD"]}
+                ).execute()
+            except Exception:
+                # the label may have been deleted in the Gmail UI: look it up again next time
+                self._label_id_cache = None
+                raise
 
     # ------------------------------------------------------------------ outbound
     def send(self, msg: OutboundEmail) -> SendResult:

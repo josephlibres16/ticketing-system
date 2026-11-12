@@ -734,3 +734,143 @@ pre.email-body {
     left: -1.55rem;
   }
 }
+
+/* ---------- Dashboard KPI cards ---------- */
+/* Service-level cards are not links, so they do not lift or highlight on hover. */
+.stat-card.kpi-card:hover,
+.stat-card.kpi-card:focus-visible {
+  border-color: var(--pico-muted-border-color);
+  transform: none;
+}
+
+.kpi-label {
+  font-size: 0.85rem;
+  line-height: 1.3;
+  color: var(--pico-muted-color);
+}
+
+.kpi-value {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.kpi-note {
+  font-size: 0.8rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Dashboard trend chart (pure CSS) ---------- */
+.trend-figure {
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+
+.trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--pico-muted-color);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+}
+
+.swatch-created,
+.bar-created {
+  background: var(--hd-open-fg);
+}
+
+.swatch-resolved,
+.bar-resolved {
+  background: var(--hd-resolved-fg);
+}
+
+.trend-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+  padding: 0.75rem 0.5rem 0.25rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--hd-radius);
+  background: var(--pico-card-background-color);
+  min-width: 0;
+}
+
+.trend-day {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.trend-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 9rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+/* --h is set inline per day as a percentage of the busiest day. */
+.trend-bar {
+  display: block;
+  width: 40%;
+  max-width: 1.4rem;
+  height: var(--h, 0%);
+  border-radius: 0.25rem 0.25rem 0 0;
+}
+
+.trend-label {
+  padding-top: 0.3rem;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--pico-muted-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trend-details {
+  margin-top: 0.75rem;
+}
+
+.trend-details summary {
+  font-size: 0.9rem;
+}
+
+.trend-details .table-wrap {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .trend-chart {
+    gap: 0.2rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+}
+
+/* ---------- Error page ---------- */
+.error-card {
+  max-width: 32rem;
+  margin: 2rem auto 0;
+}
+
+.error-card h1 {
+  margin-bottom: 0.25rem;
+}

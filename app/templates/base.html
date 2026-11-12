@@ -18,7 +18,9 @@
         <li><a href="/">Dashboard</a></li>
         <li><a href="/tickets">Tickets</a></li>
         {% if user.role in ("lead", "admin") %}<li><a href="/triage">Triage</a></li>{% endif %}
-        {% if user.role == "admin" %}<li><a href="/admin/ingest">Ingest</a></li>{% endif %}
+        {% if user.role == "admin" %}<li><a href="/admin/ingest">Ingest</a></li>
+        <li><a href="/admin/users">Users</a></li>
+        <li><a href="/admin/emails">Emails</a></li>{% endif %}
       </ul>
       <div class="nav-user">
         <span class="user-name">{{ user.name }}</span>

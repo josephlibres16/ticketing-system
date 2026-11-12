@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime
 
 from sqlalchemy import select
@@ -16,6 +17,7 @@ from app.models import Department, EmailLog, Ticket, User
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
+_send_lock = threading.Lock()
 
 
 def queue_email(
@@ -74,12 +76,27 @@ def queue_escalation_email(
 
 
 def send_pending(db: Session, gateway: MailGateway) -> int:
-    """Send queued rows oldest first. Failures never raise. Returns number delivered."""
-    rows = db.scalars(
-        select(EmailLog)
-        .where(EmailLog.direction == "outbound", EmailLog.status == "queued")
-        .order_by(EmailLog.created_at, EmailLog.id)
-    ).all()
+    """Send queued rows oldest first. Failures never raise. Returns number delivered.
+
+    Serialised by a process-wide lock: a router flushing right after its commit and the
+    scheduler's tick would otherwise both read the same `queued` row and send it twice.
+    """
+    with _send_lock:
+        return _send_pending(db, gateway)
+
+
+def _send_pending(db: Session, gateway: MailGateway) -> int:
+    try:
+        rows = db.scalars(
+            select(EmailLog)
+            .where(EmailLog.direction == "outbound", EmailLog.status == "queued")
+            .order_by(EmailLog.created_at, EmailLog.id)
+            .execution_options(populate_existing=True)  # see rows another session just sent
+        ).all()
+    except Exception:
+        logger.exception("could not read the outbox")
+        db.rollback()
+        return 0
     delivered = 0
     for row in rows:
         msg = OutboundEmail(
@@ -109,5 +126,10 @@ def send_pending(db: Session, gateway: MailGateway) -> int:
             row.error = str(exc)[:1000]
             if row.attempts >= MAX_ATTEMPTS:
                 row.status = "failed"
-        db.commit()
+        try:
+            db.commit()
+        except Exception:  # e.g. dropped DB connection: stop, the next tick retries
+            logger.exception("could not record outbox result for email_log %s", row.id)
+            db.rollback()
+            break
     return delivered

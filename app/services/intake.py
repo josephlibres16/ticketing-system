@@ -16,12 +16,14 @@ from app.config import get_settings
 from app.db import utcnow
 from app.mail.base import MailGateway, RawInbound
 from app.mail.parser import ParsedEmail, parse_eml
-from app.models import Attachment, Department, EmailLog, Ticket
+from app.models import Attachment, Department, EmailLog, Ticket, User
 from app.services import outbox, routing, tickets
 
 TICKET_RE = re.compile(r"\[(TKT-\d{4}-\d{5})\]")
 IGNORED_SENDER_RE = re.compile(r"mailer-daemon|postmaster|no-?reply", re.IGNORECASE)
+SENDER_RE = re.compile(r"^[^@\s,;<>()\"\\]+@[^@\s,;<>()\"\\]+$")
 AUTO_REPLY_LIMIT_PER_HOUR = 3
+STAFF_NOTE_MAX_CHARS = 2000
 
 
 @dataclass
@@ -32,6 +34,9 @@ class IntakeResult:
 
 
 def _ignore_reason(p: ParsedEmail, support_email: str) -> str | None:
+    if not SENDER_RE.match(p.from_addr):
+        # also guarantees the auto-reply recipient is exactly one plain address
+        return "missing or malformed sender address"
     if p.from_addr == support_email.strip().lower():
         return "sent by the support address"
     auto = p.headers.get("auto-submitted")
@@ -157,6 +162,9 @@ def process_inbound(
         if existing:
             return IntakeResult("duplicate", db.get(Ticket, existing.ticket_id) if existing.ticket_id else None)
         raise
+    except Exception:
+        db.rollback()  # never leave a half-written ticket in the caller's session
+        raise
 
 
 def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeResult:
@@ -171,14 +179,42 @@ def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeRe
     followup_of: str | None = None
     ticket = _find_thread_ticket(db, p, raw)
     if ticket is not None:
+        from_requester = p.from_addr == ticket.requester_email
+        staff = None
+        if not from_requester:
+            staff = db.scalar(select(User).where(User.email == p.from_addr, User.is_active.is_(True)))
+        if staff is not None:
+            # A lead/admin/agent answering by email (typically a reply to an escalation mail,
+            # which carries the [TKT-...] tag): keep it as an internal note, never as a
+            # requester reply. From is spoofable, so it has no status or escalation-clock effect.
+            log = _inbound_log(p, raw, "escalation", "processed", ticket, now)
+            db.add(log)
+            _save_attachments(db, p, log, ticket, now)
+            tickets.add_history(
+                db, ticket, "note", actor_label=f"{staff.name} (by email)"[:60],
+                note=f"Internal note: {p.body_text[:STAFF_NOTE_MAX_CHARS]}", now=now,
+            )
+            ticket.updated_at = now
+            db.flush()
+            return IntakeResult("threaded", ticket)
         if ticket.status == "closed":
             followup_of = ticket.number
         else:
             log = _inbound_log(p, raw, "requester_reply", "processed", ticket, now)
             db.add(log)
             _save_attachments(db, p, log, ticket, now)
-            ticket.last_requester_activity_at = now
             ticket.updated_at = now
+            if not from_requester:
+                # Anyone can put a (guessable) ticket number in a subject. The message is kept
+                # and shown with its real sender, but only the requester's own address can
+                # reopen a ticket or move it out of `waiting`.
+                tickets.add_history(
+                    db, ticket, "note", actor_label="system",
+                    note=f"Reply received from {p.from_addr}, who is not the requester; status unchanged", now=now,
+                )
+                db.flush()
+                return IntakeResult("threaded", ticket)
+            ticket.last_requester_activity_at = now
             if ticket.status == "waiting":
                 tickets.transition(db, ticket, "in_progress", actor_label="requester", now=now)
             elif ticket.status == "resolved":

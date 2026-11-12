@@ -128,6 +128,30 @@ def ingest(db: Session, patterns: list[str]) -> Counter:
     return counts
 
 
+def run_eval(backend: str, file: str | None, threshold: float | None) -> int:
+    from app import evaluation
+    from app.classifier.keyword import KeywordClassifier
+
+    settings = get_settings()
+    path = Path(file) if file else evaluation.DEFAULT_FILE
+    try:
+        items = evaluation.load_labeled(path)
+    except (OSError, ValueError) as exc:
+        print(f"eval: {exc}", file=sys.stderr)
+        return 1
+    if backend == "llm":
+        if not settings.ANTHROPIC_API_KEY.get_secret_value().strip():
+            print("eval: --backend llm needs ANTHROPIC_API_KEY (use --backend keyword to run offline)", file=sys.stderr)
+            return 2
+        classifier = get_classifier(settings.model_copy(update={"CLASSIFIER_BACKEND": "llm"}))
+    else:
+        classifier = KeywordClassifier()
+    th = settings.CLASSIFIER_CONFIDENCE_THRESHOLD if threshold is None else threshold
+    res = evaluation.evaluate(items, classifier, th)
+    print(evaluation.format_report(res, backend, str(path)))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -137,9 +161,15 @@ def main(argv: list[str] | None = None) -> int:
     p_ing.add_argument("-v", "--verbose", action="store_true", help="log outbound mail")
     sub.add_parser("poll", help="fetch new mail, run intake, send pending outbox (one pass)")
     sub.add_parser("escalate", help="run escalation rules E1-E5, send pending outbox (one pass)")
+    p_eval = sub.add_parser("eval", help="evaluate the classifier on a labeled JSONL file")
+    p_eval.add_argument("--backend", choices=("keyword", "llm"), default="keyword")
+    p_eval.add_argument("--file", default=None, help="labeled JSONL (default samples/eval/labeled.jsonl)")
+    p_eval.add_argument("--threshold", type=float, default=None, help="override CLASSIFIER_CONFIDENCE_THRESHOLD")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO if getattr(args, "verbose", False) else logging.WARNING)
+    if args.cmd == "eval":
+        return run_eval(args.backend, args.file, args.threshold)
     if args.cmd in ("poll", "escalate"):
         from app.scheduler import run_tick
 

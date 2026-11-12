@@ -3,19 +3,24 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
+from app.logging_config import configure_logging
 from app.routers import admin, auth, dashboard, internal, tickets
 from app.security import NotAuthenticated
+from app.templating import templates
 
 SESSION_MAX_AGE = 8 * 3600
 logger = logging.getLogger("app.main")
 
 
 def create_app() -> FastAPI:
+    configure_logging()
     settings = get_settings()
     secret = settings.SECRET_KEY.get_secret_value()
     is_prod = settings.APP_ENV != "dev"  # fail closed: anything that is not dev gets prod rules
@@ -60,6 +65,25 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
+
+    def _error_page(request: Request, status_code: int, heading: str, message: str) -> Response:
+        # Static context only: no session, user or DB access, so this can never fail or leak details.
+        if request.headers.get("HX-Request"):
+            return Response(status_code=status_code)
+        ctx = {"csrf_token": "", "user": None, "flash": None, "heading": heading, "message": message}
+        return templates.TemplateResponse(request, "error.html", ctx, status_code=status_code)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 404:
+            return _error_page(request, 404, "Page not found", "That page does not exist, or you do not have access to it.")
+        return await http_exception_handler(request, exc)
+
+    @app.exception_handler(Exception)
+    async def _server_error(request: Request, exc: Exception):
+        # Log the traceback server-side only; the client gets a generic page.
+        logger.error("unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+        return _error_page(request, 500, "Something went wrong", "An unexpected error occurred. Please try again in a moment.")
 
     @app.exception_handler(NotAuthenticated)
     async def _not_authenticated(request: Request, exc: NotAuthenticated):

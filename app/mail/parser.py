@@ -15,6 +15,8 @@ MAX_BODY_CHARS = 20_000
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_TOTAL_BYTES = 10 * 1024 * 1024
 MAX_FILES = 5
+MAX_LISTED = 20  # attachments beyond this are not even recorded as metadata
+MAX_ID_CHARS = 255  # email_log.message_id / in_reply_to / addresses are String(255)
 
 
 @dataclass
@@ -134,14 +136,14 @@ def _body_text(msg: EmailMessage) -> str:
         try:
             text = part.get_content()
         except Exception:  # unknown charset etc.
-            text = part.get_payload(decode=True).decode("utf-8", "replace")
-        return text
+            text = (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+        return text if isinstance(text, str) else ""
     part = msg.get_body(preferencelist=("html",))
     if part is not None:
         try:
             return html_to_text(part.get_content())
         except Exception:
-            return html_to_text(part.get_payload(decode=True).decode("utf-8", "replace"))
+            return html_to_text((part.get_payload(decode=True) or b"").decode("utf-8", "replace"))
     return ""
 
 
@@ -151,6 +153,8 @@ def _attachments(msg: EmailMessage) -> list[ParsedAttachment]:
     for part in msg.iter_attachments():
         if part.is_multipart():
             continue
+        if len(out) >= MAX_LISTED:  # bound metadata rows / timeline notes per email
+            break
         data = part.get_payload(decode=True) or b""
         size = len(data)
         stored = (
@@ -173,14 +177,16 @@ def _attachments(msg: EmailMessage) -> list[ParsedAttachment]:
 def parse_eml(raw: bytes) -> ParsedEmail:
     msg = BytesParser(policy=policy.default).parsebytes(raw)
 
-    name, addr = parseaddr(str(msg.get("From", "")))
-    from_addr = addr.strip().lower()
-    to_pairs = getaddresses([str(msg.get("To", ""))])
-    to_addr = (to_pairs[0][1].strip().lower() if to_pairs else "")
+    # NUL bytes are stripped everywhere: Postgres rejects them in text columns, which would
+    # turn the message into a poison message that fails intake on every poll.
+    name, addr = parseaddr(str(msg.get("From", "")).replace("\x00", ""))
+    from_addr = addr.strip().lower()[:MAX_ID_CHARS]
+    to_pairs = getaddresses([str(msg.get("To", "")).replace("\x00", "")])
+    to_addr = (to_pairs[0][1].strip().lower() if to_pairs else "")[:MAX_ID_CHARS]
 
-    subject = re.sub(r"\s+", " ", str(msg.get("Subject", "") or "")).strip()
+    subject = re.sub(r"\s+", " ", str(msg.get("Subject", "") or "").replace("\x00", "")).strip()
 
-    body = strip_quoted(_body_text(msg).replace("\r\n", "\n").replace("\r", "\n"))
+    body = strip_quoted(_body_text(msg).replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n"))
     body = body[:MAX_BODY_CHARS]
 
     date = None
@@ -196,14 +202,19 @@ def parse_eml(raw: bytes) -> ParsedEmail:
             f"{from_addr}|{msg.get('Date', '')}|{subject}|{body}".encode("utf-8", "replace")
         ).hexdigest()
         message_id = f"{digest}@synthetic"
+    elif len(message_id) > MAX_ID_CHARS or "\x00" in message_id:
+        # too long for the dedupe column: use a stable digest instead (still deduplicates)
+        message_id = hashlib.sha256(message_id.encode("utf-8", "replace")).hexdigest() + "@long"
 
-    in_reply_to_ids = _extract_ids(str(msg.get("In-Reply-To", "") or ""))
+    in_reply_to_ids = [
+        i for i in _extract_ids(str(msg.get("In-Reply-To", "") or "")) if len(i) <= MAX_ID_CHARS and "\x00" not in i
+    ]
     headers = {k.lower(): str(v) for k, v in msg.items()}
 
     return ParsedEmail(
         message_id=message_id,
         in_reply_to=in_reply_to_ids[0] if in_reply_to_ids else None,
-        references=_extract_ids(str(msg.get("References", "") or "")),
+        references=[i for i in _extract_ids(str(msg.get("References", "") or "")) if "\x00" not in i],
         from_addr=from_addr,
         from_name=name.strip() or None,
         to_addr=to_addr,

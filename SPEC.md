@@ -320,7 +320,7 @@ Departments `IT`, `HR`, `FIN`. Users (password = `SEED_DEFAULT_PASSWORD`): 1 adm
 2. `In-Reply-To` or any id in `References` equals the `message_id` of an outbound `email_log` row.
 3. Gmail `threadId` equals `tickets.gmail_thread_id`.
 
-On match: log as `requester_reply`, attach to the ticket, set `last_requester_activity_at`, add nothing to history except status effects: `waiting -> in_progress`, `resolved -> open` (reopen), `closed` -> do **not** reopen, create a new ticket whose body starts with "Follow-up to TKT-…". No auto-reply for threaded replies. The reply is appended whoever the sender is; the timeline shows the actual from-address.
+On match: log as `requester_reply`, attach to the ticket, set `last_requester_activity_at`, add nothing to history except status effects: `waiting -> in_progress`, `resolved -> open` (reopen), `closed` -> do **not** reopen, create a new ticket whose body starts with "Follow-up to TKT-…". No auto-reply for threaded replies. The reply is appended whoever the sender is and shown with its actual from-address, but the status effects above apply **only when the sender is the ticket's requester**. A matched message from an active staff user (who is not the requester) is stored as an internal note instead (inbound `email_log.kind = escalation`), with no status or escalation-clock effect. See the Day 4 review in section 10.
 
 No match: new ticket -> classify -> route -> queue auto-reply.
 
@@ -561,7 +561,7 @@ When the keyword classifier is the primary (fallback mode), `apply_policy` runs 
 1. Department = classifier decision (or the triager's choice).
 2. Assignee = active `agent` in that department with the fewest tickets in (`open`,`in_progress`,`waiting`); tie -> lowest user id. No active agent -> the department lead. No lead -> unassigned.
 3. `urgent` tickets: assigned by rule 2 **and** an `escalation`-kind heads-up email goes to the department lead immediately.
-4. Triage tickets: unassigned; visible to admins and all leads.
+4. Triage tickets: unassigned; visible to admins and all leads. An `urgent` ticket that lands in triage (and is a real request) sends the heads-up to all active admins at creation; routing an urgent ticket into a department later sends rule 3's heads-up to that lead.
 5. SLA deadlines computed at routing time from `created_at` (wall-clock hours; business-hours calendars are out of scope):
 
 | Priority | First response | Resolution (`sla_due_at`) | Stale window (no agent activity) |
@@ -582,7 +582,7 @@ Changing priority recomputes both deadlines from `created_at`. Changing departme
 | E1 | priority in (high, urgent), status in (open, in_progress), `escalation_level = 0`, and (`now - agent activity > stale window` or `now > sla_due_at`) | level -> 1; reassign to department lead (if one exists and is not already assignee); history `escalation` row; email the lead |
 | E2 | `escalation_level = 1`, still open/in_progress, `now - max(last_escalated_at, agent activity) > stale window` | level -> 2; history row; email all active admins |
 | E3 | any priority, status not in (resolved, closed), `now > sla_due_at`, `sla_breached = false` | set `sla_breached = true`; history row (badge on dashboard, no email) |
-| E4 | status `triage`, `escalation_level = 0`, `now - created_at > 2 h` | level -> 1; email all active admins |
+| E4 | status `triage`, `escalation_level = 0`, `now - created_at > min(2 h, priority stale window)` (urgent: 1 h) | level -> 1; email all active admins |
 | E5 | status `resolved`, `now - resolved_at > 72 h` | transition to `closed` (no email) |
 
 Each rule is guarded by `escalation_level` / `sla_breached`, so re-running is a no-op. `now` is a parameter so tests drive time explicitly.
@@ -801,4 +801,17 @@ Never cut: Message-ID dedupe, confidence threshold + triage queue, keyword fallb
 - E3 skips `waiting` too (section 6 intro wins over the E3 row: `waiting`/`resolved`/`closed` never escalate). E1 with no department lead still raises the level and writes history, without email.
 - "Attachment too large" timeline note is written for threaded replies as well.
 - Poison messages (intake keeps failing) are never labelled processed; retried each poll until outside `newer_than:3d`. Intentional.
-- Open, for the Day 4 architect final review: (1) an urgent ticket that lands in triage gets no heads-up (no department lead) until E4 at 2 h, but urgent SLA is 1 h; (2) escalation emails carry the `[TKT-…]` subject tag, so a lead replying to one is threaded onto the ticket as a requester reply.
+- Open, for the Day 4 architect final review: (1) an urgent ticket that lands in triage gets no heads-up (no department lead) until E4 at 2 h, but urgent SLA is 1 h; (2) escalation emails carry the `[TKT-…]` subject tag, so a lead replying to one is threaded onto the ticket as a requester reply. Both resolved below.
+
+**Day 4 architect final review** (tests in `tests/test_architect_final.py`)
+- Open issue 1, decided: an `urgent` ticket created in triage emails all active admins immediately (skipped when the classifier says `is_request=False`, so spam cannot page admins). E4 fires after `min(2 h, stale window)`, i.e. 1 h for urgent, 2 h otherwise. `change_department` on an urgent ticket sends the rule 3 heads-up to the new department's lead (unless the lead did the routing). Raising priority to urgent by hand sends nothing (the person doing it already knows).
+- Open issue 2, decided: escalation emails keep the `[TKT-…]` tag. At intake, a threaded message whose sender is an active staff user and not the ticket's requester becomes an internal note (`actor_label` "Name (by email)", body capped at 2,000 chars, inbound `email_log.kind = escalation` so it stays out of the requester conversation). No status change, no `last_agent_activity_at` update (From is spoofable, so email must not be able to silence escalation). No migration.
+- Threading hijack, decided: ticket numbers are guessable, so rule 1 lets anyone attach a message to any ticket. Accepted for MVP with one restriction: only the requester's own address triggers `waiting -> in_progress` / reopen and updates `last_requester_activity_at`. Other senders are appended, shown with their real address, and a timeline note says the status was left unchanged. Nothing is ever sent back to a non-requester (no auto-reply on threaded mail; replies go to `tickets.requester_email` only), so there is no data leak. Not handled: a forged From equal to the requester's address (we do not check SPF/DKIM results); README limitation.
+- `latest_inbound_message_id` only considers the requester's own messages, so outbound `In-Reply-To` never points at a staff or third-party email.
+- Intake ignores mail whose From is missing or not a single plain `local@domain` (was: ticket with empty requester and an auto-reply that failed 3 times; also closes recipient injection into the auto-reply `To`).
+- Parser: NUL bytes stripped from addresses, subject, body; Message-ID longer than 255 chars is replaced by `sha256@long`; over-long In-Reply-To dropped; from/to clipped to 255. Without this Postgres rejects the row and the message is a poison message retried every poll for 3 days. At most 20 attachment entries are recorded per email.
+- `process_inbound` now rolls back on any exception, not only `IntegrityError`.
+- Outbox: `send_pending` is serialised by a process-wide lock and re-reads row state (a router flushing after commit and the scheduler tick could both send the same queued row). A failed commit inside `send_pending` is logged and stops the run instead of raising into the request.
+- Gmail: `mark_processed` clears the cached label id on failure (label deleted in the Gmail UI no longer needs a restart).
+- Reviewed, no change: dedupe + unique-constraint race handling; ignore rules and the 3/hour auto-reply cap (threaded replies never generate mail, so loops are bounded); escalation idempotency and tz handling (`now` normalised to aware UTC); per-job scheduler locks and `/internal/tick` token check; attachment download (scoped via ticket join, forced `attachment` disposition, nosniff, content-type allow-pattern, sanitized filename); outbound header injection (subjects are whitespace-collapsed and `EmailMessage` rejects newlines).
+- Accepted limitations: the outbox lock is per process (do not run `cli poll/escalate` against prod while the web service runs); a send that succeeds but whose DB commit fails is re-sent on the next tick; a revoked Gmail token marks queued mail `failed` after 3 ticks; poison messages are re-classified on each poll until 3 days old; `in_progress -> open` does not clear the assignee.

@@ -46,7 +46,13 @@ def latest_inbound_message_id(db: Session, ticket: Ticket) -> str | None:
     db.flush()
     return db.scalar(
         select(EmailLog.message_id)
-        .where(EmailLog.ticket_id == ticket.id, EmailLog.direction == "inbound", EmailLog.message_id.is_not(None))
+        .where(
+            EmailLog.ticket_id == ticket.id,
+            EmailLog.direction == "inbound",
+            EmailLog.kind.in_(("new_request", "requester_reply")),  # not staff replies to escalation mail
+            EmailLog.from_addr == ticket.requester_email,
+            EmailLog.message_id.is_not(None),
+        )
         .order_by(EmailLog.id.desc())
         .limit(1)
     )
@@ -169,6 +175,12 @@ def create_ticket(
         lead = db.get(User, dept.lead_user_id)
         if lead is not None and lead.is_active:
             outbox.queue_escalation_email(db, ticket, lead, "Urgent ticket created", now)
+    elif ticket.priority == "urgent" and dept is None and classification.is_request:
+        # An urgent ticket in triage has no department lead to warn, and its 1 h SLA runs
+        # while it waits: tell the admins now (spam / non-requests are excluded).
+        admins = db.scalars(select(User).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id))
+        for admin in admins:
+            outbox.queue_escalation_email(db, ticket, admin, "Urgent ticket waiting in the triage queue", now)
     return ticket
 
 
@@ -297,6 +309,11 @@ def change_department(
         transition(db, ticket, "open", actor, note="Routed out of triage", now=now, notify=False)
     route_ticket(db, ticket, now=now)
     _touch_agent(ticket, now)
+    # routing rule 3 also applies when a human routes an urgent ticket into a department
+    if ticket.priority == "urgent" and dept.lead_user_id and dept.lead_user_id != actor.id:
+        lead = db.get(User, dept.lead_user_id)
+        if lead is not None and lead.is_active:
+            outbox.queue_escalation_email(db, ticket, lead, "Urgent ticket routed to your department", now)
     queue_status_update(db, ticket, f"Your request has been routed to {dept.name}.", now)
     db.flush()
     return ticket

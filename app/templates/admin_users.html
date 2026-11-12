@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Users - Helpdesk{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<p class="muted intro">Admins create every account; there is no self-registration. Deactivated users cannot sign in, and their sessions stop working on the next request.</p>
+{% if error %}<p role="alert" class="alert">{{ error }}</p>{% endif %}
+
+<section class="card-section">
+  <h2>Create user</h2>
+  <form method="post" action="/admin/users">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Name
+      <input type="text" name="name" maxlength="120" required value="{{ form.name or '' }}">
+    </label>
+    <label>Email
+      <input type="email" name="email" maxlength="255" required value="{{ form.email or '' }}">
+    </label>
+    <label>Role
+      <select name="role" required>
+        {% for r in roles %}<option value="{{ r }}" {% if form.role == r %}selected{% endif %}>{{ r|label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Department (leads and agents only)
+      <select name="department_id">
+        <option value="">None</option>
+        {% for d in departments %}<option value="{{ d.id }}" {% if form.department_id == d.id|string %}selected{% endif %}>{{ d.code }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Temporary password (at least 12 characters)
+      <input type="password" name="password" minlength="12" maxlength="200" required autocomplete="new-password">
+    </label>
+    <button type="submit">Create user</button>
+  </form>
+</section>
+
+<section class="card-section">
+  <h2>All users <span class="muted">({{ users|length }})</span></h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Department</th><th>Active</th><th></th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td>{{ u.name }}</td>
+        <td>{{ u.email }}</td>
+        <td>{{ u.role|label }}</td>
+        <td>{{ dept_codes.get(u.department_id, "-") }}</td>
+        <td>{{ "Yes" if u.is_active else "No" }}</td>
+        <td>
+          {% if u.id != user.id %}
+          <form method="post" action="/admin/users/{{ u.id }}/toggle">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary outline">{{ "Deactivate" if u.is_active else "Activate" }}</button>
+          </form>
+          {% else %}<span class="muted">you</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">
+        <div class="empty-state"><p><strong>No users yet</strong></p><p>Create the first account above.</p></div>
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

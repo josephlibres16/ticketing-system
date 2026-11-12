@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · Helpdesk{% endblock %}
 {% block content %}
+{% set chart_max = stats.daily_max or 1 %}
 <div class="page-head">
   <h1>Dashboard{% if stats.selected_dept %} ({{ stats.selected_dept }}){% endif %}</h1>
   {% if departments %}
@@ -34,4 +35,63 @@
   </a>
   {% endfor %}
 </div>
+
+<h2>Service levels</h2>
+<div class="stat-grid">
+  <div class="stat-card kpi-card">
+    <span class="kpi-label">Overdue (active)</span>
+    <strong class="stat-count" id="kpi-overdue">{{ stats.overdue }}</strong>
+  </div>
+  <div class="stat-card kpi-card">
+    <span class="kpi-label">Escalated (active)</span>
+    <strong class="stat-count" id="kpi-escalated">{{ stats.escalated }}</strong>
+  </div>
+  <div class="stat-card kpi-card">
+    <span class="kpi-label">Avg first response</span>
+    <strong class="stat-count kpi-value" id="kpi-first-response">{% if stats.avg_first_response_hours is none %}n/a{% else %}{{ stats.avg_first_response_hours }} h{% endif %}</strong>
+  </div>
+  <div class="stat-card kpi-card">
+    <span class="kpi-label">Avg resolution time</span>
+    <strong class="stat-count kpi-value" id="kpi-resolution">{% if stats.avg_resolution_hours is none %}n/a{% else %}{{ stats.avg_resolution_hours }} h{% endif %}</strong>
+  </div>
+  <div class="stat-card kpi-card">
+    <span class="kpi-label">AI routing accuracy</span>
+    <strong class="stat-count kpi-value" id="kpi-routing">{{ stats.routing_accuracy.display }}</strong>
+    {% if stats.routing_accuracy.total %}<span class="kpi-note muted">{{ stats.routing_accuracy.kept }} of {{ stats.routing_accuracy.total }} never overridden</span>{% endif %}
+  </div>
+</div>
+
+<h2>Last 7 days: created vs resolved</h2>
+<figure class="trend-figure">
+  <figcaption class="trend-legend">
+    <span class="legend-item"><span class="swatch swatch-created" aria-hidden="true"></span>Created</span>
+    <span class="legend-item"><span class="swatch swatch-resolved" aria-hidden="true"></span>Resolved</span>
+  </figcaption>
+  <div class="trend-chart" role="group" aria-label="Bar chart of tickets created and resolved per day, last 7 days. The table below gives the exact numbers.">
+    {% for d in stats.daily %}
+    <div class="trend-day" title="{{ d.label }}: {{ d.created }} created, {{ d.resolved }} resolved">
+      <div class="trend-bars" aria-hidden="true">
+        <span class="trend-bar bar-created" style="--h: {{ ((d.created * 100) / chart_max)|round(1) }}%"></span>
+        <span class="trend-bar bar-resolved" style="--h: {{ ((d.resolved * 100) / chart_max)|round(1) }}%"></span>
+      </div>
+      <span class="trend-label" aria-hidden="true">{{ d.label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <details class="trend-details">
+    <summary>View as table</summary>
+    <div class="table-wrap">
+    <table id="trend-table">
+      <thead><tr><th>Day</th><th>Created</th><th>Resolved</th></tr></thead>
+      <tbody>
+        {% for d in stats.daily %}
+        <tr data-day="{{ d.day }}" data-created="{{ d.created }}" data-resolved="{{ d.resolved }}">
+          <td>{{ d.label }}</td><td>{{ d.created }}</td><td>{{ d.resolved }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+</figure>
 {% endblock %}
