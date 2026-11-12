@@ -12,7 +12,7 @@ from app.db import utcnow
 from app.mail.base import MailGateway, OutboundEmail
 from app.mail.parser import normalize_message_id
 from app.mail.templates import render_body, render_subject
-from app.models import EmailLog, Ticket
+from app.models import Department, EmailLog, Ticket, User
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
@@ -52,6 +52,25 @@ def queue_email(
     db.add(row)
     db.flush()
     return row
+
+
+def queue_escalation_email(
+    db: Session, ticket: Ticket, recipient: User, reason: str, now: datetime | None = None
+) -> EmailLog:
+    """Queue an `escalation`-kind email to a lead/admin (urgent heads-up, E1, E2, E4)."""
+    dept = db.get(Department, ticket.department_id) if ticket.department_id else None
+    return queue_email(
+        db, ticket, "escalation", recipient.email, "escalation",
+        {
+            "recipient_name": recipient.name,
+            "ticket_subject": ticket.subject,
+            "priority": ticket.priority,
+            "department": dept.name if dept else "Needs triage",
+            "reason": reason,
+            "link": get_settings().BASE_URL.rstrip("/") + f"/tickets/{ticket.number}",
+        },
+        now=now,
+    )
 
 
 def send_pending(db: Session, gateway: MailGateway) -> int:

@@ -1,17 +1,18 @@
 ﻿"""Ticket pages and actions. All mutations go through services/tickets.py."""
 from __future__ import annotations
 
+import re
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.db import get_db
 from app.deps import get_mail_gateway
 from app.mail.base import MailGateway
-from app.models import PRIORITIES, TICKET_STATUSES, Department, EmailLog, Ticket, TicketStatusHistory, User
+from app.models import PRIORITIES, TICKET_STATUSES, Attachment, Department, EmailLog, Ticket, TicketStatusHistory, User
 from app.security import csrf_protect, get_scoped_ticket, require_role, require_user, ticket_scope
 from app.services import outbox
 from app.services import tickets as svc
@@ -120,6 +121,9 @@ def _detail_context(db: Session, user: User, ticket: Ticket, error: str | None =
         .where(TicketStatusHistory.ticket_id == ticket.id)
         .order_by(TicketStatusHistory.created_at, TicketStatusHistory.id)
     ).all()
+    attachments = db.scalars(
+        select(Attachment).where(Attachment.ticket_id == ticket.id).order_by(Attachment.id)
+    ).all()
     assignable = []
     if ticket.department_id is not None:
         assignable = db.scalars(
@@ -138,6 +142,7 @@ def _detail_context(db: Session, user: User, ticket: Ticket, error: str | None =
         "assignee": db.get(User, ticket.assignee_id) if ticket.assignee_id else None,
         "conversation": conversation,
         "timeline": timeline,
+        "attachments": attachments,
         "assignable": assignable,
         "next_statuses": next_statuses,
         "priorities": PRIORITIES,
@@ -156,6 +161,36 @@ def ticket_detail(
 ):
     ticket = get_scoped_ticket(db, user, number)
     return render(request, "ticket_detail.html", _detail_context(db, user, ticket), user=user)
+
+
+_SAFE_TYPE = re.compile(r"^[A-Za-z0-9][\w.+-]*/[A-Za-z0-9][\w.+-]*$")
+
+
+@router.get("/attachments/{attachment_id}")
+def download_attachment(
+    attachment_id: int,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Download an attachment, scoped through its ticket. Always a download, never rendered inline."""
+    att = db.scalar(
+        select(Attachment)
+        .join(Ticket, Ticket.id == Attachment.ticket_id)
+        .where(Attachment.id == attachment_id, ticket_scope(user))
+        .options(undefer(Attachment.data))
+    )
+    if att is None or not att.stored or att.data is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    ctype = att.content_type if _SAFE_TYPE.match(att.content_type or "") else "application/octet-stream"
+    return Response(
+        content=att.data,
+        media_type=ctype,
+        headers={
+            "Content-Disposition": f'attachment; filename="{att.filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 # ------------------------------------------------------------------ actions

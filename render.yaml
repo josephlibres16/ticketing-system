@@ -16,8 +16,19 @@
 #     not listed below so a Blueprint sync never overwrites it.
 #  5. Check https://<service>.onrender.com/healthz returns {"status":"ok"} and /login loads.
 #  6. Keep exactly ONE worker (in-process scheduler + in-memory login throttle assume it).
-#     Day 3: set MAIL_BACKEND=gmail and SCHEDULER_ENABLED=true, and point cron-job.org at
-#     POST /internal/tick with header X-Tick-Token every 5 minutes.
+#
+#  Day 3 activation (real Gmail + scheduler). Prod stays in console mode until all of this is done:
+#   a. Create a DEDICATED help desk Gmail account, then a Google Cloud project with the Gmail API
+#      enabled and an OAuth client of type "Desktop app". Set the consent screen to "In production"
+#      (in "Testing" the refresh token expires after 7 days).
+#   b. On your PC run `.venv\Scripts\python.exe scripts\gmail_auth.py <client_secret_XXXX.json>`,
+#      sign in as the help desk account; it prints only the refresh token (nothing is saved to disk).
+#   c. In the Render dashboard set: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN (from b),
+#      SUPPORT_EMAIL (the help desk address, so the app ignores its own mail), then change the two
+#      values below: MAIL_BACKEND=gmail and SCHEDULER_ENABLED=true (edit them here or in the dashboard).
+#   d. cron-job.org: new job, URL https://<service>.onrender.com/internal/tick, method POST, every 5 minutes,
+#      request header X-Tick-Token = the INTERNAL_TICK_TOKEN value shown in the Render dashboard.
+#      It runs poll + escalate and keeps the free instance awake. Expect 200; 401 means a wrong token.
 services:
   - type: web
     name: ticketing-system

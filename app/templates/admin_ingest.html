@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Ingest · Helpdesk{% endblock %}
+{% block content %}
+<h1>Ingest an email</h1>
+<p class="muted intro">Runs the normal intake pipeline (dedupe, threading, classification, routing, auto-reply) without Gmail. Use it as a demo fallback.</p>
+{% if error %}<p role="alert" class="alert">{{ error }}</p>{% endif %}
+
+<div class="ingest-grid">
+<section class="card-section">
+  <h2>Upload a .eml file</h2>
+  <form method="post" action="/admin/ingest" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>.eml file
+      <input type="file" name="eml" accept=".eml,message/rfc822">
+    </label>
+    <button type="submit">Ingest file</button>
+  </form>
+</section>
+
+<section class="card-section">
+  <h2>Paste an email</h2>
+  <form method="post" action="/admin/ingest" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>From
+      <input type="text" name="from_addr" maxlength="320" placeholder="Jane Doe &lt;jane@example.com&gt;" value="{{ form.from_addr or '' }}">
+    </label>
+    <label>Subject
+      <input type="text" name="subject" maxlength="300" value="{{ form.subject or '' }}">
+    </label>
+    <label>Body
+      <textarea name="body" rows="8" maxlength="20000">{{ form.body or '' }}</textarea>
+    </label>
+    <button type="submit">Ingest pasted email</button>
+  </form>
+</section>
+</div>
+{% endblock %}

@@ -793,3 +793,12 @@ Never cut: Message-ID dedupe, confidence threshold + triage queue, keyword fallb
 - Production: https://ticketing-system-rva7.onrender.com (Render free, Singapore; `ticketing-system.onrender.com` belongs to someone else). Neon project `ticketing-system`, branch `production`, AWS Singapore, direct (unpooled) connection. First deploy verified: `/healthz` 200 with DB, `/login` 200, `/docs` 404.
 - Seeding runs on every Render deploy (`startCommand`: migrate -> seed -> uvicorn). Outside dev it refuses an unset, `change-me` or <12-char `SEED_DEFAULT_PASSWORD`. It never changes existing passwords unless `SEED_RESET_PASSWORDS=true` (dashboard-only env var, demo accounts only, remove after use).
 - UI check in browser (light, dark, 375px): no horizontal page scroll; fixed stray list markers on the ticket meta row and wrapping ticket numbers in tables (`app/static/app.css`).
+
+**Fri Nov 13 (Day 3 builder, Gmail mocked: 225 tests pass)**
+- Built against a fake Gmail service; real-Gmail smoke test pending Google setup (prod stays `MAIL_BACKEND=console`, `SCHEDULER_ENABLED=false` until then; activation checklist at the top of `render.yaml`).
+- `MAIL_BACKEND` other than `console`/`gmail` raises at startup. Gmail client is built lazily, so a bad token breaks mail only, not ticket actions.
+- `/internal/tick`: 401 for missing or wrong `X-Tick-Token` (constant-time compare).
+- E3 skips `waiting` too (section 6 intro wins over the E3 row: `waiting`/`resolved`/`closed` never escalate). E1 with no department lead still raises the level and writes history, without email.
+- "Attachment too large" timeline note is written for threaded replies as well.
+- Poison messages (intake keeps failing) are never labelled processed; retried each poll until outside `newer_than:3d`. Intentional.
+- Open, for the Day 4 architect final review: (1) an urgent ticket that lands in triage gets no heads-up (no department lead) until E4 at 2 h, but urgent SLA is 1 h; (2) escalation emails carry the `[TKT-…]` subject tag, so a lead replying to one is threaded onto the ticket as a requester reply.

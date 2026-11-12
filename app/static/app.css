@@ -591,6 +591,73 @@ pre.email-body {
   max-width: 22rem;
 }
 
+/* ---------- Attachments (ticket detail) ---------- */
+.attachments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.attachment-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  font-size: 0.92rem;
+  min-width: 0;
+}
+
+.attachment-item:last-child {
+  border-bottom: 0;
+}
+
+.attachment-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.attachment-name a {
+  word-break: break-word;
+}
+
+.attachment-meta {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.attachment-note {
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+/* ---------- Admin ingest ---------- */
+.ingest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--hd-gap);
+  align-items: start;
+}
+
+.ingest-grid > .card-section {
+  margin-bottom: 0;
+}
+
+.intro {
+  margin-bottom: 1.25rem;
+}
+
+.ingest-grid input[type="file"] {
+  margin-bottom: 0.75rem;
+}
+
+.ingest-grid input,
+.ingest-grid textarea {
+  max-width: 100%;
+}
+
 /* ---------- Small screens ---------- */
 @media (max-width: 640px) {
   main.container {

@@ -164,6 +164,11 @@ def create_ticket(
         now=now,
     )
     route_ticket(db, ticket, now=now)
+    # routing rule 3: urgent tickets also send an immediate heads-up to the department lead
+    if ticket.priority == "urgent" and dept is not None and dept.lead_user_id:
+        lead = db.get(User, dept.lead_user_id)
+        if lead is not None and lead.is_active:
+            outbox.queue_escalation_email(db, ticket, lead, "Urgent ticket created", now)
     return ticket
 
 

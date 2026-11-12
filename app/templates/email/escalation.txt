@@ -1,0 +1,12 @@
+Hello $recipient_name,
+
+Ticket $number has been escalated and needs attention.
+
+Subject: $ticket_subject
+Priority: $priority
+Department: $department
+Why escalated: $reason
+
+Review the ticket: $link
+
+This is an automated internal alert.

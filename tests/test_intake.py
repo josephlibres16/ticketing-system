@@ -163,3 +163,43 @@ def test_send_failure_retries_then_fails(db, classifier, gateway):
     row = db.scalar(select(EmailLog).where(EmailLog.direction == "outbound"))
     assert row.status == "failed" and row.attempts == 3 and "boom" in row.error
     assert db.query(Ticket).count() == 1  # ticket unaffected
+
+
+# ---------------------------------------------------------------- Day 3: threading rule 3, urgent heads-up
+def test_threading_rule3_gmail_thread_id(db, classifier, gateway):
+    first = run(db, RawInbound(make_eml(msg_id="<r3a@x>"), gmail_id="g1", thread_id="thr-9"), classifier, gateway).ticket
+    assert first.gmail_thread_id == "thr-9"
+    reply = make_eml(subject="Re: something else", msg_id="<r3b@x>", body="Extra detail from me.")
+    res = run(db, RawInbound(reply, gmail_id="g2", thread_id="thr-9"), classifier, gateway)
+    assert res.action == "threaded" and res.ticket.id == first.id
+    assert db.query(Ticket).count() == 1
+    other = run(db, RawInbound(make_eml(msg_id="<r3c@x>"), gmail_id="g3", thread_id="thr-10"), classifier, gateway)
+    assert other.action == "created"
+
+
+def test_keyword_mode_hard_impact_everyone_is_urgent_and_notifies_lead(db, gateway):
+    from app.classifier.keyword import KeywordClassifier
+
+    raw = make_eml(
+        subject="VPN outage",
+        body="The VPN is down and everyone cannot log in to the network. Nobody can work.",
+        msg_id="<urgent1@x>",
+    )
+    res = intake.process_inbound(db, raw, KeywordClassifier(), gateway)
+    t = res.ticket
+    assert t.priority == "urgent" and t.status == "open"
+    assert db.get(Department, t.department_id).code == "IT"
+    mails = db.scalars(select(EmailLog).where(EmailLog.ticket_id == t.id, EmailLog.direction == "outbound")).all()
+    kinds = sorted(m.kind for m in mails)
+    assert kinds == ["auto_reply", "escalation"]
+    heads_up = next(m for m in mails if m.kind == "escalation")
+    assert heads_up.to_addr == "it.lead@example.com" and heads_up.status == "queued"
+    assert t.number in heads_up.subject and f"/tickets/{t.number}" in heads_up.body_text
+    outbox.send_pending(db, gateway)
+    sent = {m.to: m for m in gateway.sent}
+    assert sent["it.lead@example.com"].auto_submitted
+
+
+def test_non_urgent_ticket_sends_no_heads_up(db, classifier, gateway):
+    t = run(db, make_eml(), classifier, gateway).ticket
+    assert db.query(EmailLog).filter_by(ticket_id=t.id, kind="escalation").count() == 0

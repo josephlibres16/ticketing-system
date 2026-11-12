@@ -16,7 +16,7 @@ from app.config import get_settings
 from app.db import utcnow
 from app.mail.base import MailGateway, RawInbound
 from app.mail.parser import ParsedEmail, parse_eml
-from app.models import Department, EmailLog, Ticket
+from app.models import Attachment, Department, EmailLog, Ticket
 from app.services import outbox, routing, tickets
 
 TICKET_RE = re.compile(r"\[(TKT-\d{4}-\d{5})\]")
@@ -46,7 +46,7 @@ def _ignore_reason(p: ParsedEmail, support_email: str) -> str | None:
     return None
 
 
-def _find_thread_ticket(db: Session, p: ParsedEmail) -> Ticket | None:
+def _find_thread_ticket(db: Session, p: ParsedEmail, raw: RawInbound | None = None) -> Ticket | None:
     # rule 1: ticket number in subject
     m = TICKET_RE.search(p.subject)
     if m:
@@ -67,7 +67,39 @@ def _find_thread_ticket(db: Session, p: ParsedEmail) -> Ticket | None:
         )
         if row:
             return db.get(Ticket, row.ticket_id)
+    # rule 3: Gmail threadId (newest ticket wins if a closed ticket spawned a follow-up in the same thread)
+    if raw is not None and raw.thread_id:
+        t = db.scalar(
+            select(Ticket).where(Ticket.gmail_thread_id == raw.thread_id).order_by(Ticket.id.desc()).limit(1)
+        )
+        if t:
+            return t
     return None
+
+
+def _save_attachments(db: Session, p: ParsedEmail, log: EmailLog, ticket: Ticket, now) -> None:
+    """Persist attachments (limits already applied by the parser); oversized ones are metadata only."""
+    if not p.attachments:
+        return
+    db.flush()  # need log.id
+    for a in p.attachments:
+        db.add(
+            Attachment(
+                email_log_id=log.id,
+                ticket_id=ticket.id,
+                filename=a.filename,
+                content_type=a.content_type,
+                size_bytes=a.size_bytes,
+                stored=a.stored,
+                data=a.data if a.stored else None,
+                created_at=now,
+            )
+        )
+        if not a.stored:
+            tickets.add_history(
+                db, ticket, "note", actor_label="system",
+                note=f"Attachment too large, not stored: {a.filename} ({a.size_bytes} bytes)", now=now,
+            )
 
 
 def _inbound_log(p: ParsedEmail, raw: RawInbound, kind: str, status: str, ticket: Ticket | None, now) -> EmailLog:
@@ -137,12 +169,14 @@ def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeRe
 
     # threading
     followup_of: str | None = None
-    ticket = _find_thread_ticket(db, p)
+    ticket = _find_thread_ticket(db, p, raw)
     if ticket is not None:
         if ticket.status == "closed":
             followup_of = ticket.number
         else:
-            db.add(_inbound_log(p, raw, "requester_reply", "processed", ticket, now))
+            log = _inbound_log(p, raw, "requester_reply", "processed", ticket, now)
+            db.add(log)
+            _save_attachments(db, p, log, ticket, now)
             ticket.last_requester_activity_at = now
             ticket.updated_at = now
             if ticket.status == "waiting":
@@ -177,7 +211,9 @@ def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeRe
         gmail_thread_id=raw.thread_id,
         now=now,
     )
-    db.add(_inbound_log(p, raw, "new_request", "processed", ticket, now))
+    log = _inbound_log(p, raw, "new_request", "processed", ticket, now)
+    db.add(log)
+    _save_attachments(db, p, log, ticket, now)
 
     # auto-reply with loop guard
     recent = db.scalars(

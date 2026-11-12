@@ -1,4 +1,4 @@
-"""CLI: seed | ingest <eml...>  (poll, escalate, eval arrive on later days)."""
+"""CLI: seed | ingest <eml...> | poll | escalate  (eval arrives on Day 4)."""
 from __future__ import annotations
 
 import argparse
@@ -135,9 +135,17 @@ def main(argv: list[str] | None = None) -> int:
     p_ing = sub.add_parser("ingest", help="ingest .eml files (globs accepted)")
     p_ing.add_argument("paths", nargs="+")
     p_ing.add_argument("-v", "--verbose", action="store_true", help="log outbound mail")
+    sub.add_parser("poll", help="fetch new mail, run intake, send pending outbox (one pass)")
+    sub.add_parser("escalate", help="run escalation rules E1-E5, send pending outbox (one pass)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO if getattr(args, "verbose", False) else logging.WARNING)
+    if args.cmd in ("poll", "escalate"):
+        from app.scheduler import run_tick
+
+        result = run_tick(args.cmd)
+        print(f"{args.cmd}: " + ", ".join(f"{k}={v}" for k, v in sorted(result.items())))
+        return 1 if "error" in result else 0
     with SessionLocal() as db:
         if args.cmd == "seed":
             try:

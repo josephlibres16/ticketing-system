@@ -100,6 +100,23 @@
 </section>
 
 <section class="card-section">
+  <h2>Attachments</h2>
+  {% if attachments %}
+  <ul class="attachments">
+    {% for a in attachments %}
+    <li class="attachment-item">
+      <span class="attachment-name">{% if a.stored %}<a href="/attachments/{{ a.id }}">{{ a.filename }}</a>{% else %}{{ a.filename }}{% endif %}</span>
+      <span class="muted attachment-meta">{{ a.content_type }} &middot; {{ a.size_bytes }} bytes</span>
+      {% if not a.stored %}<span class="muted attachment-note">too large, not stored</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-state">No attachments.</p>
+  {% endif %}
+</section>
+
+<section class="card-section">
   <h2>Conversation</h2>
   {% for m in conversation %}
   <article class="message message-{{ m.direction }}">

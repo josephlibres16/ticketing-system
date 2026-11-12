@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, File, UploadFile
+import hmac
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -7,6 +9,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.mail.factory import get_gateway
 from app.models import Department
+from app.scheduler import run_tick
 from app.services import intake, outbox
 
 router = APIRouter()
@@ -17,6 +20,16 @@ dev_router = APIRouter()
 def healthz(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     return {"status": "ok"}
+
+
+@router.post("/internal/tick")
+def tick(x_tick_token: str | None = Header(None)):
+    """Run poll + escalate now. Called by cron-job.org every 5 minutes (also keeps the free instance awake)."""
+    expected = get_settings().INTERNAL_TICK_TOKEN.get_secret_value()
+    supplied = x_tick_token or ""
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid tick token")
+    return {job: run_tick(job) for job in ("poll", "escalate")}
 
 
 @dev_router.post("/dev/ingest")

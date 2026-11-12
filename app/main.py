@@ -1,3 +1,5 @@
+import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -6,10 +8,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.routers import auth, dashboard, internal, tickets
+from app.routers import admin, auth, dashboard, internal, tickets
 from app.security import NotAuthenticated
 
 SESSION_MAX_AGE = 8 * 3600
+logger = logging.getLogger("app.main")
 
 
 def create_app() -> FastAPI:
@@ -22,8 +25,26 @@ def create_app() -> FastAPI:
     if is_prod and (tick == "change-me" or len(tick) < 16):
         raise RuntimeError("INTERNAL_TICK_TOKEN must be a random value of 16+ characters when APP_ENV=prod")
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # In-process scheduler only when asked for (needs exactly one uvicorn worker).
+        # POST /internal/tick works either way.
+        scheduler = None
+        if settings.SCHEDULER_ENABLED:
+            from app.scheduler import build_scheduler
+
+            scheduler = build_scheduler(settings)
+            scheduler.start()
+            app.state.scheduler = scheduler
+            logger.info("scheduler started")
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.shutdown(wait=False)
+
     docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if is_prod else {}
-    app = FastAPI(title="Email Ticketing System", **docs)
+    app = FastAPI(title="Email Ticketing System", lifespan=lifespan, **docs)
     app.add_middleware(
         SessionMiddleware,
         secret_key=secret,
@@ -53,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(dashboard.router)
     app.include_router(tickets.router)
+    app.include_router(admin.router)
     if settings.APP_ENV == "dev":
         app.include_router(internal.dev_router)
     return app
