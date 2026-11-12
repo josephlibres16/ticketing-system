@@ -20,11 +20,22 @@ from app.security import hash_password
 from app.services import intake, outbox
 
 DEPARTMENTS = (("IT", "Information Technology"), ("HR", "Human Resources"), ("FIN", "Finance"))
+MIN_PROD_SEED_PASSWORD = 12
+
+
+class SeedConfigError(RuntimeError):
+    pass
 
 
 def seed(db: Session) -> dict:
     settings = get_settings()
     password = settings.SEED_DEFAULT_PASSWORD.get_secret_value()
+    # Seeding runs on every Render deploy; never create public accounts with a default/weak password.
+    if settings.APP_ENV != "dev" and (password == "change-me" or len(password) < MIN_PROD_SEED_PASSWORD):
+        raise SeedConfigError(
+            f"refusing to seed in {settings.APP_ENV}: SEED_DEFAULT_PASSWORD must be set "
+            f"and at least {MIN_PROD_SEED_PASSWORD} characters"
+        )
     created = {"departments": 0, "users": 0}
 
     depts: dict[str, Department] = {}
@@ -124,7 +135,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO if getattr(args, "verbose", False) else logging.WARNING)
     with SessionLocal() as db:
         if args.cmd == "seed":
-            c = seed(db)
+            try:
+                c = seed(db)
+            except SeedConfigError as exc:
+                print(f"seed: {exc}", file=sys.stderr)
+                return 1
             print(f"seeded: {c['departments']} departments, {c['users']} users created")
         elif args.cmd == "ingest":
             ingest(db, args.paths)
