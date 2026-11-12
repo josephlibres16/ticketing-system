@@ -36,7 +36,8 @@ def seed(db: Session) -> dict:
             f"refusing to seed in {settings.APP_ENV}: SEED_DEFAULT_PASSWORD must be set "
             f"and at least {MIN_PROD_SEED_PASSWORD} characters"
         )
-    created = {"departments": 0, "users": 0}
+    created = {"departments": 0, "users": 0, "passwords_reset": 0}
+    reset = settings.SEED_RESET_PASSWORDS
 
     depts: dict[str, Department] = {}
     for code, name in DEPARTMENTS:
@@ -59,6 +60,10 @@ def seed(db: Session) -> dict:
             db.add(u)
             db.flush()
             created["users"] += 1
+        elif reset:
+            # Only the seeded demo accounts pass through here; admin-created users are never touched.
+            u.password_hash = hash_password(password)
+            created["passwords_reset"] += 1
         return u
 
     ensure_user(settings.SEED_ADMIN_EMAIL, "Admin", "admin", None)
@@ -140,7 +145,12 @@ def main(argv: list[str] | None = None) -> int:
             except SeedConfigError as exc:
                 print(f"seed: {exc}", file=sys.stderr)
                 return 1
-            print(f"seeded: {c['departments']} departments, {c['users']} users created")
+            print(
+                f"seeded: {c['departments']} departments, {c['users']} users created, "
+                f"{c['passwords_reset']} passwords reset"
+            )
+            if c["passwords_reset"]:
+                print("seed: SEED_RESET_PASSWORDS is on; remove it in Render once you can log in")
         elif args.cmd == "ingest":
             ingest(db, args.paths)
     return 0

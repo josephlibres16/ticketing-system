@@ -31,6 +31,8 @@ class Settings(BaseSettings):
 
     SEED_ADMIN_EMAIL: str = "admin@example.com"
     SEED_DEFAULT_PASSWORD: SecretStr = SecretStr("change-me")
+    # One-off: when true, seed also resets the seeded demo accounts to SEED_DEFAULT_PASSWORD.
+    SEED_RESET_PASSWORDS: bool = False
 
     @field_validator("APP_ENV")
     @classmethod

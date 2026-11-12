@@ -11,6 +11,9 @@
 #     demo users only, never resets passwords). Seeding refuses SEED_DEFAULT_PASSWORD that is unset,
 #     `change-me` or under 12 chars, which fails the deploy on purpose. To seed by hand instead, remove
 #     `python -m app.cli seed &&` from startCommand and run it from your PC with DATABASE_URL set.
+#     Changed SEED_DEFAULT_PASSWORD after the users exist? In the dashboard add SEED_RESET_PASSWORDS=true
+#     (redeploys; resets the 10 demo accounts only), log in, then DELETE that variable. It is intentionally
+#     not listed below so a Blueprint sync never overwrites it.
 #  5. Check https://<service>.onrender.com/healthz returns {"status":"ok"} and /login loads.
 #  6. Keep exactly ONE worker (in-process scheduler + in-memory login throttle assume it).
 #     Day 3: set MAIL_BACKEND=gmail and SCHEDULER_ENABLED=true, and point cron-job.org at
