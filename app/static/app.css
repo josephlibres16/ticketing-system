@@ -1,0 +1,669 @@
+/* Helpdesk UI. Pico.css supplies the base theme; these rules add layout and badges. */
+
+:root {
+  --hd-radius: 0.6rem;
+  --hd-gap: 1rem;
+  --hd-badge-font: 0.78rem;
+
+  /* Badge palette (light) */
+  --hd-triage-bg: #fef3c7;   --hd-triage-fg: #92400e;
+  --hd-open-bg: #dbeafe;     --hd-open-fg: #1e40af;
+  --hd-progress-bg: #e0e7ff; --hd-progress-fg: #3730a3;
+  --hd-waiting-bg: #f3e8ff;  --hd-waiting-fg: #6b21a8;
+  --hd-resolved-bg: #dcfce7; --hd-resolved-fg: #166534;
+  --hd-closed-bg: #e5e7eb;   --hd-closed-fg: #374151;
+  --hd-low-bg: #ccfbf1;      --hd-low-fg: #115e59;
+  --hd-medium-bg: #fef9c3;   --hd-medium-fg: #854d0e;
+  --hd-high-bg: #ffedd5;     --hd-high-fg: #9a3412;
+  --hd-urgent-bg: #fee2e2;   --hd-urgent-fg: #991b1b;
+  --hd-dept-bg: transparent; --hd-dept-fg: var(--pico-muted-color);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --hd-triage-bg: #4a3600;   --hd-triage-fg: #fcd34d;
+    --hd-open-bg: #1e3a5f;     --hd-open-fg: #93c5fd;
+    --hd-progress-bg: #312e81; --hd-progress-fg: #c7d2fe;
+    --hd-waiting-bg: #3b1f5c;  --hd-waiting-fg: #d8b4fe;
+    --hd-resolved-bg: #14532d; --hd-resolved-fg: #86efac;
+    --hd-closed-bg: #374151;   --hd-closed-fg: #d1d5db;
+    --hd-low-bg: #134e4a;      --hd-low-fg: #5eead4;
+    --hd-medium-bg: #4a4312;   --hd-medium-fg: #fde047;
+    --hd-high-bg: #5c2a10;     --hd-high-fg: #fdba74;
+    --hd-urgent-bg: #5c1d1d;   --hd-urgent-fg: #fca5a5;
+  }
+}
+
+:root[data-theme="dark"] {
+  --hd-triage-bg: #4a3600;   --hd-triage-fg: #fcd34d;
+  --hd-open-bg: #1e3a5f;     --hd-open-fg: #93c5fd;
+  --hd-progress-bg: #312e81; --hd-progress-fg: #c7d2fe;
+  --hd-waiting-bg: #3b1f5c;  --hd-waiting-fg: #d8b4fe;
+  --hd-resolved-bg: #14532d; --hd-resolved-fg: #86efac;
+  --hd-closed-bg: #374151;   --hd-closed-fg: #d1d5db;
+  --hd-low-bg: #134e4a;      --hd-low-fg: #5eead4;
+  --hd-medium-bg: #4a4312;   --hd-medium-fg: #fde047;
+  --hd-high-bg: #5c2a10;     --hd-high-fg: #fdba74;
+  --hd-urgent-bg: #5c1d1d;   --hd-urgent-fg: #fca5a5;
+}
+
+body {
+  background: var(--pico-background-color);
+}
+
+/* ---------- Header and navigation ---------- */
+.app-header {
+  padding-top: 0.75rem;
+  padding-bottom: 0.25rem;
+}
+
+.app-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  padding-bottom: 0.75rem;
+}
+
+.app-nav .brand {
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--pico-color);
+  text-decoration: none;
+  margin-right: auto;
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-links a {
+  text-decoration: none;
+  padding: 0.25rem 0;
+}
+
+.nav-links a:hover {
+  text-decoration: underline;
+}
+
+.nav-user {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.user-name {
+  font-size: 0.9rem;
+  color: var(--pico-muted-color);
+  overflow-wrap: anywhere;
+}
+
+.logout-btn {
+  margin: 0;
+  padding: 0.35rem 0.8rem;
+  width: auto;
+  font-size: 0.9rem;
+}
+
+.nav-user form {
+  margin: 0;
+}
+
+/* ---------- Main content ---------- */
+main.container {
+  padding-top: 1.5rem;
+  padding-bottom: 3rem;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  margin-bottom: 0.5rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+  margin-top: 1.5rem;
+}
+
+.muted {
+  color: var(--pico-muted-color);
+  font-weight: 400;
+}
+
+.flash {
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--hd-radius);
+  background: var(--pico-card-background-color);
+  border: 1px solid var(--pico-muted-border-color);
+}
+
+.alert {
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--hd-radius);
+  border: 1px solid var(--hd-urgent-fg);
+  background: var(--hd-urgent-bg);
+  color: var(--hd-urgent-fg);
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-head h1 {
+  margin-bottom: 0.25rem;
+}
+
+.dept-filter {
+  min-width: 12rem;
+  margin-bottom: 0.5rem;
+}
+
+.dept-filter label {
+  margin-bottom: 0;
+}
+
+/* ---------- Badges ---------- */
+.badge {
+  display: inline-block;
+  padding: 0.12em 0.6em;
+  border-radius: 999px;
+  font-size: var(--hd-badge-font);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+  background: var(--hd-dept-bg);
+  color: var(--hd-dept-fg);
+  border: 1px solid var(--pico-muted-border-color);
+}
+
+.badge.status-triage      { background: var(--hd-triage-bg);   color: var(--hd-triage-fg);   border-color: transparent; }
+.badge.status-open        { background: var(--hd-open-bg);     color: var(--hd-open-fg);     border-color: transparent; }
+.badge.status-in_progress { background: var(--hd-progress-bg); color: var(--hd-progress-fg); border-color: transparent; }
+.badge.status-waiting     { background: var(--hd-waiting-bg);  color: var(--hd-waiting-fg);  border-color: transparent; }
+.badge.status-resolved    { background: var(--hd-resolved-bg); color: var(--hd-resolved-fg); border-color: transparent; }
+.badge.status-closed      { background: var(--hd-closed-bg);   color: var(--hd-closed-fg);   border-color: transparent; }
+
+.badge.prio-low    { background: var(--hd-low-bg);    color: var(--hd-low-fg);    border-color: transparent; }
+.badge.prio-medium { background: var(--hd-medium-bg); color: var(--hd-medium-fg); border-color: transparent; }
+.badge.prio-high   { background: var(--hd-high-bg);   color: var(--hd-high-fg);   border-color: transparent; }
+.badge.prio-urgent { background: var(--hd-urgent-bg); color: var(--hd-urgent-fg); border-color: transparent; font-weight: 700; }
+
+.badge.dept {
+  font-family: var(--pico-font-family-monospace);
+  letter-spacing: 0.03em;
+}
+
+.badge.kind {
+  color: var(--pico-muted-color);
+}
+
+/* ---------- Tables ---------- */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ticket-table {
+  margin-bottom: 0;
+}
+
+.ticket-table td,
+.ticket-table th {
+  vertical-align: middle;
+}
+
+.subject-cell {
+  min-width: 14rem;
+  overflow-wrap: anywhere;
+}
+
+.reasoning-cell {
+  min-width: 14rem;
+  max-width: 28rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.results-count {
+  margin: 0.75rem 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.route-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  align-items: center;
+}
+
+.route-form select {
+  margin-bottom: 0;
+  min-width: 6rem;
+}
+
+.route-form button {
+  margin: 0;
+  width: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+/* ---------- Filters ---------- */
+.filter-bar {
+  background: var(--pico-card-background-color);
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--hd-radius);
+  padding: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.filter-bar .filter-grid {
+  margin-bottom: 0.75rem;
+}
+
+.filter-bar input,
+.filter-bar select {
+  margin-bottom: 0;
+}
+
+.filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mine-toggle {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.filter-submit {
+  width: auto;
+  margin: 0;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+/* ---------- Pagination ---------- */
+.pager ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
+
+/* ---------- Dashboard stat cards ---------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--hd-gap);
+  margin-bottom: 0.5rem;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-radius: var(--hd-radius);
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-card-background-color);
+  color: var(--pico-color);
+  text-decoration: none;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.stat-card:hover,
+.stat-card:focus-visible {
+  border-color: var(--pico-primary);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.stat-count {
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Empty states ---------- */
+.empty-state {
+  text-align: center;
+  padding: 2rem 1rem;
+  border: 1px dashed var(--pico-muted-border-color);
+  border-radius: var(--hd-radius);
+  color: var(--pico-muted-color);
+}
+
+.empty-state p {
+  margin: 0.25rem 0;
+}
+
+/* ---------- Login ---------- */
+.login-card {
+  max-width: 26rem;
+  margin: 2rem auto 0;
+}
+
+.login-card h1 {
+  margin-bottom: 0.25rem;
+}
+
+.login-card .muted {
+  margin-bottom: 1.25rem;
+}
+
+/* ---------- Ticket detail ---------- */
+.ticket-head {
+  margin-bottom: 1rem;
+}
+
+.ticket-number {
+  margin: 0;
+  font-family: var(--pico-font-family-monospace);
+  font-size: 0.9rem;
+}
+
+.ticket-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  font-size: 0.92rem;
+}
+
+/* Pico styles ul li with square markers; the meta row is a flex list, not bullets. */
+.ticket-meta li { list-style: none; }
+/* Keep ticket numbers (TKT-2026-00042) on one line in tables. */
+td a[href^="/tickets/"] { white-space: nowrap; }
+
+.ticket-meta .meta-label {
+  color: var(--pico-muted-color);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 0.35rem;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--hd-gap);
+}
+
+.card-section {
+  background: var(--pico-card-background-color);
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: var(--hd-radius);
+  padding: 1rem 1.25rem;
+  margin: 0 0 var(--hd-gap);
+  min-width: 0;
+}
+
+.card-section > h2:first-child {
+  margin-top: 0;
+}
+
+.classifier-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.classifier-panel > div {
+  min-width: 0;
+}
+
+.reasoning-line {
+  margin: 0.9rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--hd-radius);
+  background: var(--pico-background-color);
+  border: 1px solid var(--pico-muted-border-color);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.classifier-panel dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pico-muted-color);
+}
+
+.classifier-panel dd {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+pre.email-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  margin: 0;
+  max-height: 32rem;
+  overflow-y: auto;
+  padding: 0.9rem 1rem;
+  border-radius: var(--hd-radius);
+  background: var(--pico-code-background-color);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* ---------- Action forms ---------- */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--hd-gap);
+  margin-bottom: var(--hd-gap);
+}
+
+.action-grid:last-child {
+  margin-bottom: 0;
+}
+
+.action-card {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: var(--hd-radius);
+  border: 1px solid var(--pico-muted-border-color);
+  background: var(--pico-background-color);
+  min-width: 0;
+}
+
+.action-card label {
+  margin-bottom: 0.75rem;
+}
+
+.action-card button {
+  margin-bottom: 0;
+}
+
+/* ---------- Conversation ---------- */
+.message {
+  margin: 0 0 var(--hd-gap);
+  padding: 0.9rem 1rem;
+  border-radius: var(--hd-radius);
+  border: 1px solid var(--pico-muted-border-color);
+  border-left-width: 4px;
+  background: var(--pico-background-color);
+  min-width: 0;
+}
+
+.message.message-inbound {
+  border-left-color: var(--hd-open-fg);
+}
+
+.message.message-outbound {
+  border-left-color: var(--hd-resolved-fg);
+}
+
+.message-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  margin-bottom: 0.4rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.message strong {
+  display: block;
+  margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.message pre.email-body {
+  background: var(--pico-card-background-color);
+}
+
+/* ---------- Timeline ---------- */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 1rem;
+  border-left: 2px solid var(--pico-muted-border-color);
+}
+
+.timeline li {
+  position: relative;
+  padding: 0.35rem 0 0.35rem 0.25rem;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.timeline li::before {
+  content: "";
+  position: absolute;
+  left: -1.4rem;
+  top: 0.8rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--pico-primary);
+}
+
+.timeline li.empty-state::before {
+  display: none;
+}
+
+.timeline li.empty-state {
+  position: static;
+  border: 0;
+  padding: 1rem 0;
+  text-align: left;
+}
+
+/* ---------- Triage ---------- */
+.triage-table .reasoning-cell {
+  max-width: 22rem;
+}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 640px) {
+  main.container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .app-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .app-nav .brand {
+    margin-right: 0;
+  }
+
+  .nav-user {
+    justify-content: space-between;
+  }
+
+  .nav-links {
+    gap: 0.25rem 1.1rem;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-count {
+    font-size: 1.6rem;
+  }
+
+  .card-section {
+    padding: 0.9rem;
+  }
+
+  .filter-bar {
+    padding: 0.75rem;
+  }
+
+  .filter-submit {
+    width: 100%;
+  }
+
+  .filter-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .classifier-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .action-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ticket-table td,
+  .ticket-table th {
+    font-size: 0.88rem;
+    padding: 0.5rem;
+  }
+
+  .message-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .timeline {
+    padding-left: 1.25rem;
+  }
+
+  .timeline li::before {
+    left: -1.55rem;
+  }
+}

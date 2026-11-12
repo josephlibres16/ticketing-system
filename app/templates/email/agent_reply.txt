@@ -1,0 +1,8 @@
+Hello $requester_name,
+
+$body
+
+--
+$agent_name
+Helpdesk, ticket $number
+Reply to this email to continue the conversation.

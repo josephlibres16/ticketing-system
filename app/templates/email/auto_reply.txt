@@ -1,0 +1,11 @@
+Hello $requester_name,
+
+Thank you for contacting the Helpdesk. We have received your request and opened ticket $number.
+
+Summary: $summary
+Handled by: $department
+Expected first response: within $first_response_hours hours
+
+To add information, reply to this email and keep ticket number $number in the subject line.
+
+This is an automated message.

@@ -1,0 +1,37 @@
+<p class="muted results-count">{{ total }} ticket(s)</p>
+{% if tickets %}
+<div class="table-wrap">
+<table class="ticket-table">
+  <thead>
+    <tr><th>Number</th><th>Subject</th><th>Dept</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Created</th></tr>
+  </thead>
+  <tbody>
+  {% for t in tickets %}
+    <tr>
+      <td><a href="/tickets/{{ t.number }}">{{ t.number }}</a></td>
+      <td class="subject-cell">{{ t.subject }}</td>
+      <td><span class="badge dept">{{ t.department.code if t.department else "TRIAGE" }}</span></td>
+      <td><span class="badge status-{{ t.status }}">{{ t.status|label }}</span></td>
+      <td><span class="badge prio-{{ t.priority }}">{{ t.priority|label }}</span></td>
+      <td>{{ t.assignee.name if t.assignee else "-" }}</td>
+      <td class="nowrap">{{ t.created_at|localtime }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">
+  <p>No tickets match these filters.</p>
+  <p class="muted">Try clearing the search or choosing another status, priority or department.</p>
+</div>
+{% endif %}
+{% if pages > 1 %}
+<nav aria-label="Pagination" class="pager">
+  <ul>
+    {% if page > 1 %}<li><a href="/tickets?{{ base_qs }}{{ '&' if base_qs }}page={{ page - 1 }}" hx-get="/tickets?{{ base_qs }}{{ '&' if base_qs }}page={{ page - 1 }}" hx-target="#ticket-results" hx-push-url="true">&larr; Previous</a></li>{% endif %}
+    <li class="muted">Page {{ page }} of {{ pages }}</li>
+    {% if page < pages %}<li><a href="/tickets?{{ base_qs }}{{ '&' if base_qs }}page={{ page + 1 }}" hx-get="/tickets?{{ base_qs }}{{ '&' if base_qs }}page={{ page + 1 }}" hx-target="#ticket-results" hx-push-url="true">Next &rarr;</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}

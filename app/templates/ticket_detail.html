@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.number }} · Helpdesk{% endblock %}
+{% block content %}
+<div class="ticket-head">
+  <p class="muted ticket-number">{{ ticket.number }}</p>
+  <h1>{{ ticket.subject }}</h1>
+  {% if error %}<p role="alert" class="alert">{{ error }}</p>{% endif %}
+  <ul class="ticket-meta">
+    <li><span class="meta-label">Department</span> <span class="badge dept">{{ department.code if department else "TRIAGE" }}</span></li>
+    <li><span class="meta-label">Status</span> <span class="badge status-{{ ticket.status }}">{{ ticket.status|label }}</span></li>
+    <li><span class="meta-label">Priority</span> <span class="badge prio-{{ ticket.priority }}">{{ ticket.priority|label }}</span></li>
+    <li><span class="meta-label">Assignee</span> {{ assignee.name if assignee else "unassigned" }}</li>
+    <li><span class="meta-label">Requester</span> {{ ticket.requester_name or "" }} &lt;{{ ticket.requester_email }}&gt;</li>
+    <li><span class="meta-label">Created</span> {{ ticket.created_at|localtime }}</li>
+    <li><span class="meta-label">SLA due</span> {{ ticket.sla_due_at|localtime }}</li>
+  </ul>
+</div>
+
+<div class="detail-grid">
+<section class="card-section">
+  <h2>Request</h2>
+  <pre class="email-body">{{ ticket.body_text }}</pre>
+</section>
+
+<section class="card-section">
+  <h2>AI classification</h2>
+  <dl class="classifier-panel">
+    <div><dt>Source</dt><dd>{{ ticket.classifier_source }}{% if ticket.classifier_model %} <span class="muted">({{ ticket.classifier_model }})</span>{% endif %}</dd></div>
+    <div><dt>Predicted</dt><dd>{{ ticket.predicted_department_code or "-" }} / {{ ticket.predicted_priority or "-" }}</dd></div>
+    <div><dt>Confidence</dt><dd>{{ "%.2f"|format(ticket.classifier_confidence) if ticket.classifier_confidence is not none else "-" }}</dd></div>
+    <div><dt>Overridden by agent</dt><dd>{{ "yes" if ticket.classification_overridden else "no" }}</dd></div>
+    <div><dt>Summary</dt><dd>{{ ticket.summary or "-" }}</dd></div>
+  </dl>
+  <p class="reasoning-line">Reasoning: {{ ticket.classifier_reasoning or "-" }}</p>
+</section>
+</div>
+
+<section class="card-section">
+  <h2>Actions</h2>
+  <div class="action-grid">
+  {% if next_statuses %}
+  <form method="post" action="/tickets/{{ ticket.number }}/status" class="action-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Change status
+      <select name="to_status">{% for s in next_statuses %}<option value="{{ s }}">{{ s|label }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit">Update status</button>
+  </form>
+  {% endif %}
+
+  {% if assignable %}
+  <form method="post" action="/tickets/{{ ticket.number }}/assign" class="action-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Assign to
+      <select name="assignee_id">
+        {% if user.department_id == ticket.department_id %}<option value="me">Me</option>{% endif %}
+        {% for a in assignable %}<option value="{{ a.id }}" {% if ticket.assignee_id == a.id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Assign</button>
+  </form>
+  {% endif %}
+
+  <form method="post" action="/tickets/{{ ticket.number }}/priority" class="action-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Priority
+      <select name="priority">{% for p in priorities %}<option value="{{ p }}" {% if ticket.priority == p %}selected{% endif %}>{{ p|label }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit">Set priority</button>
+  </form>
+
+  {% if can_reroute %}
+  <form method="post" action="/tickets/{{ ticket.number }}/department" class="action-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Department
+      <select name="department_id">{% for d in departments %}<option value="{{ d.id }}" {% if ticket.department_id == d.id %}selected{% endif %}>{{ d.code }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit">Re-route</button>
+  </form>
+  {% endif %}
+  </div>
+
+  <div class="action-grid">
+  <form method="post" action="/tickets/{{ ticket.number }}/reply" class="action-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Reply to requester (emailed)
+      <textarea name="body" rows="4" maxlength="10000" required></textarea>
+    </label>
+    <button type="submit">Send reply</button>
+  </form>
+
+  <form method="post" action="/tickets/{{ ticket.number }}/notes" class="action-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Internal note (not emailed)
+      <textarea name="body" rows="3" maxlength="10000" required></textarea>
+    </label>
+    <button type="submit" class="secondary">Add note</button>
+  </form>
+  </div>
+</section>
+
+<section class="card-section">
+  <h2>Conversation</h2>
+  {% for m in conversation %}
+  <article class="message message-{{ m.direction }}">
+    <header class="message-head">
+      <span class="badge kind">{{ m.direction }} / {{ m.kind }}</span>
+      <span class="muted">{{ m.from_addr }} to {{ m.to_addr }} | {{ m.created_at|localtime }} | {{ m.status }}</span>
+    </header>
+    <strong>{{ m.subject }}</strong>
+    <pre class="email-body">{{ m.body_text }}</pre>
+  </article>
+  {% else %}
+  <p class="empty-state">No messages yet.</p>
+  {% endfor %}
+</section>
+
+<section class="card-section">
+  <h2>Timeline</h2>
+  <ul id="timeline" class="timeline">
+  {% for h in timeline %}
+    <li>
+      <span class="muted">{{ h.created_at|localtime }}</span> | {{ h.event_type|label }} | {{ h.actor_label }}
+      {% if h.from_status or h.to_status %} | {{ h.from_status or "-" }} -> {{ h.to_status or "-" }}{% endif %}
+      {% if h.note %} | {{ h.note }}{% endif %}
+    </li>
+  {% else %}
+    <li class="empty-state">No activity recorded yet.</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endblock %}

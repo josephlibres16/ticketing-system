@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Tickets · Helpdesk{% endblock %}
+{% block content %}
+<h1>Tickets</h1>
+<form class="filter-bar" method="get" action="/tickets" hx-get="/tickets" hx-target="#ticket-results" hx-push-url="true"
+      hx-trigger="change, submit, keyup delay:300ms from:input[name=q]">
+  <div class="grid filter-grid">
+    <input type="search" name="q" value="{{ filters.q or '' }}" placeholder="Search number, subject, requester" aria-label="Search tickets">
+    <select name="status" aria-label="Status">
+      <option value="">Any status</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s|label }}</option>{% endfor %}
+    </select>
+    <select name="priority" aria-label="Priority">
+      <option value="">Any priority</option>
+      {% for p in priorities %}<option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p|label }}</option>{% endfor %}
+    </select>
+    {% if user.role != "agent" %}
+    <select name="dept" aria-label="Department">
+      <option value="">Any department</option>
+      {% for d in departments %}<option value="{{ d.code }}" {% if filters.dept == d.code %}selected{% endif %}>{{ d.code }}</option>{% endfor %}
+    </select>
+    {% endif %}
+  </div>
+  <div class="filter-actions">
+    <label class="mine-toggle"><input type="checkbox" name="assignee" value="me" {% if filters.assignee == "me" %}checked{% endif %}> Mine</label>
+    <button type="submit" class="filter-submit">Filter</button>
+  </div>
+</form>
+<div id="ticket-results">
+{% include "partials/_ticket_rows.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Helpdesk{% endblock %}
+{% block content %}
+<article class="login-card">
+  <h1>Welcome back</h1>
+  <p class="muted">Sign in with your help desk email and password.</p>
+  {% if error %}<p role="alert" class="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Email <input type="email" name="email" value="{{ email or '' }}" autocomplete="username" required autofocus></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">Sign in</button>
+  </form>
+</article>
+{% endblock %}

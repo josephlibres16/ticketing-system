@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Triage · Helpdesk{% endblock %}
+{% block content %}
+<h1>Needs triage</h1>
+<p class="muted">Emails the classifier was not confident about. Pick a department to route each one.</p>
+{% if tickets %}
+<div class="table-wrap">
+<table class="ticket-table triage-table">
+  <thead><tr><th>Number</th><th>Subject</th><th>Suggested</th><th>Confidence</th><th>Reasoning</th><th>Route to</th></tr></thead>
+  <tbody>
+  {% for t in tickets %}
+    <tr>
+      <td><a href="/tickets/{{ t.number }}">{{ t.number }}</a></td>
+      <td class="subject-cell">{{ t.subject }}</td>
+      <td>
+        {% if t.predicted_department_code %}<span class="badge dept">{{ t.predicted_department_code }}</span>{% else %}-{% endif %}
+        {% if t.predicted_priority %}<span class="badge prio-{{ t.predicted_priority }}">{{ t.predicted_priority|label }}</span>{% endif %}
+      </td>
+      <td class="nowrap">{{ "%.2f"|format(t.classifier_confidence) if t.classifier_confidence is not none else "-" }}</td>
+      <td class="reasoning-cell">{{ t.classifier_reasoning or "-" }}</td>
+      <td>
+        <form method="post" action="/tickets/{{ t.number }}/department" class="route-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <select name="department_id" aria-label="Department for {{ t.number }}">
+            {% for d in departments %}<option value="{{ d.id }}">{{ d.code }}</option>{% endfor %}
+          </select>
+          <button type="submit">Route</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">
+  <p>Triage queue is empty.</p>
+  <p class="muted">Nothing needs a manual decision right now.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+Hello $requester_name,
+
+We have an update on your ticket $number.
+
+$update
+
+Current status: $status_label
+
+To add information, reply to this email and keep ticket number $number in the subject line.
+
+This is an automated message.

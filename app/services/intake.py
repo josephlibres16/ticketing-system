@@ -1,0 +1,204 @@
+"""Inbound email pipeline: dedupe, ignore rules, threading, classify, create, auto-reply."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.classifier.base import Classifier, EmailInput
+from app.classifier.keyword import KeywordClassifier
+from app.classifier.policy import apply_policy
+from app.config import get_settings
+from app.db import utcnow
+from app.mail.base import MailGateway, RawInbound
+from app.mail.parser import ParsedEmail, parse_eml
+from app.models import Department, EmailLog, Ticket
+from app.services import outbox, routing, tickets
+
+TICKET_RE = re.compile(r"\[(TKT-\d{4}-\d{5})\]")
+IGNORED_SENDER_RE = re.compile(r"mailer-daemon|postmaster|no-?reply", re.IGNORECASE)
+AUTO_REPLY_LIMIT_PER_HOUR = 3
+
+
+@dataclass
+class IntakeResult:
+    action: str  # created | threaded | duplicate | ignored
+    ticket: Ticket | None = None
+    reason: str | None = None
+
+
+def _ignore_reason(p: ParsedEmail, support_email: str) -> str | None:
+    if p.from_addr == support_email.strip().lower():
+        return "sent by the support address"
+    auto = p.headers.get("auto-submitted")
+    if auto is not None and auto.strip().lower() != "no":
+        return f"Auto-Submitted: {auto.strip()}"
+    prec = p.headers.get("precedence", "").strip().lower()
+    if prec in ("bulk", "list", "junk"):
+        return f"Precedence: {prec}"
+    local = p.from_addr.split("@")[0]
+    if IGNORED_SENDER_RE.search(local):
+        return "automated sender address"
+    return None
+
+
+def _find_thread_ticket(db: Session, p: ParsedEmail) -> Ticket | None:
+    # rule 1: ticket number in subject
+    m = TICKET_RE.search(p.subject)
+    if m:
+        t = db.scalar(select(Ticket).where(Ticket.number == m.group(1)))
+        if t:
+            return t
+    # rule 2: In-Reply-To / References match an outbound message id
+    ids = ([p.in_reply_to] if p.in_reply_to else []) + list(p.references)
+    if ids:
+        row = db.scalar(
+            select(EmailLog)
+            .where(
+                EmailLog.direction == "outbound",
+                EmailLog.message_id.in_(ids),
+                EmailLog.ticket_id.is_not(None),
+            )
+            .order_by(EmailLog.id.desc())
+        )
+        if row:
+            return db.get(Ticket, row.ticket_id)
+    return None
+
+
+def _inbound_log(p: ParsedEmail, raw: RawInbound, kind: str, status: str, ticket: Ticket | None, now) -> EmailLog:
+    return EmailLog(
+        ticket_id=ticket.id if ticket else None,
+        direction="inbound",
+        kind=kind,
+        message_id=p.message_id,
+        in_reply_to=p.in_reply_to,
+        references_hdr=" ".join(p.references) or None,
+        gmail_id=raw.gmail_id,
+        gmail_thread_id=raw.thread_id,
+        from_addr=p.from_addr,
+        to_addr=p.to_addr,
+        subject=(p.subject or "(no subject)")[:300],
+        body_text=p.body_text or "(empty)",
+        status=status,
+        created_at=now,
+    )
+
+
+def process_inbound(
+    db: Session,
+    raw: RawInbound | bytes,
+    classifier: Classifier,
+    gateway: MailGateway | None = None,
+    *,
+    now: datetime | None = None,
+) -> IntakeResult:
+    """Process one inbound email in a single transaction (commits on success).
+
+    `gateway` is accepted for interface parity; sending happens via outbox.send_pending().
+    """
+    if isinstance(raw, bytes):
+        raw = RawInbound(raw=raw)
+    settings = get_settings()
+    now = now or utcnow()
+    p = parse_eml(raw.raw)
+
+    # dedupe
+    conds = [EmailLog.message_id == p.message_id]
+    if raw.gmail_id:
+        conds.append(EmailLog.gmail_id == raw.gmail_id)
+    existing = db.scalar(select(EmailLog).where(EmailLog.direction == "inbound", or_(*conds)))
+    if existing:
+        return IntakeResult("duplicate", db.get(Ticket, existing.ticket_id) if existing.ticket_id else None)
+
+    try:
+        result = _process_new(db, raw, p, classifier, settings, now)
+        db.commit()
+        return result
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(EmailLog).where(EmailLog.direction == "inbound", or_(*conds)))
+        if existing:
+            return IntakeResult("duplicate", db.get(Ticket, existing.ticket_id) if existing.ticket_id else None)
+        raise
+
+
+def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeResult:
+    # ignore rules
+    reason = _ignore_reason(p, settings.SUPPORT_EMAIL)
+    if reason:
+        db.add(_inbound_log(p, raw, "ignored", "ignored", None, now))
+        db.flush()
+        return IntakeResult("ignored", None, reason)
+
+    # threading
+    followup_of: str | None = None
+    ticket = _find_thread_ticket(db, p)
+    if ticket is not None:
+        if ticket.status == "closed":
+            followup_of = ticket.number
+        else:
+            db.add(_inbound_log(p, raw, "requester_reply", "processed", ticket, now))
+            ticket.last_requester_activity_at = now
+            ticket.updated_at = now
+            if ticket.status == "waiting":
+                tickets.transition(db, ticket, "in_progress", actor_label="requester", now=now)
+            elif ticket.status == "resolved":
+                tickets.transition(db, ticket, "open", actor_label="requester", note="Reopened by requester reply", now=now)
+            db.flush()
+            return IntakeResult("threaded", ticket)
+
+    # new ticket
+    body = p.body_text
+    if followup_of:
+        body = f"Follow-up to {followup_of}\n\n{body}"
+    email = EmailInput(
+        subject=p.subject,
+        body=body,
+        sender=p.from_addr,
+        attachment_names=tuple(a.filename for a in p.attachments),
+    )
+    c = classifier.classify(email)
+    kw = c if c.source == "keyword" else KeywordClassifier().classify(email)
+    decision = apply_policy(c, kw, email, settings.CLASSIFIER_CONFIDENCE_THRESHOLD)
+
+    ticket = tickets.create_ticket(
+        db,
+        requester_email=p.from_addr,
+        requester_name=p.from_name,
+        subject=p.subject,
+        body=body,
+        classification=c,
+        decision=decision,
+        gmail_thread_id=raw.thread_id,
+        now=now,
+    )
+    db.add(_inbound_log(p, raw, "new_request", "processed", ticket, now))
+
+    # auto-reply with loop guard
+    recent = db.scalars(
+        select(EmailLog.id).where(
+            EmailLog.direction == "outbound",
+            EmailLog.kind == "auto_reply",
+            EmailLog.to_addr == ticket.requester_email,
+            EmailLog.created_at > now - timedelta(hours=1),
+        )
+    ).all()
+    if len(recent) < AUTO_REPLY_LIMIT_PER_HOUR:
+        dept = db.get(Department, ticket.department_id) if ticket.department_id else None
+        outbox.queue_email(
+            db, ticket, "auto_reply", ticket.requester_email, "auto_reply",
+            {
+                "requester_name": ticket.requester_name or ticket.requester_email,
+                "summary": ticket.summary or ticket.subject,
+                "department": dept.name if dept else "our triage team (your request is being reviewed)",
+                "first_response_hours": routing.first_response_hours(ticket.priority),
+            },
+            in_reply_to=p.message_id,
+            now=now,
+        )
+    return IntakeResult("created", ticket)

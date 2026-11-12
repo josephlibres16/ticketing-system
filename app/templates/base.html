@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}Helpdesk{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+<body hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>
+  <header class="container app-header">
+    <nav class="app-nav">
+      <a href="/" class="brand">Helpdesk</a>
+      {% if user %}
+      <ul class="nav-links">
+        <li><a href="/">Dashboard</a></li>
+        <li><a href="/tickets">Tickets</a></li>
+        {% if user.role in ("lead", "admin") %}<li><a href="/triage">Triage</a></li>{% endif %}
+      </ul>
+      <div class="nav-user">
+        <span class="user-name">{{ user.name }}</span>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="secondary outline logout-btn">Log out</button>
+        </form>
+      </div>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="container">
+    {% if flash %}<p role="status" class="flash">{{ flash }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Helpdesk{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Dashboard{% if stats.selected_dept %} ({{ stats.selected_dept }}){% endif %}</h1>
+  {% if departments %}
+  <form method="get" action="/" class="dept-filter">
+    <label>Department
+      <select name="dept" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for d in departments %}<option value="{{ d.code }}" {% if d.code == stats.selected_dept %}selected{% endif %}>{{ d.code }}</option>{% endfor %}
+      </select>
+    </label>
+  </form>
+  {% endif %}
+</div>
+
+<h2>By status <span class="muted">({{ stats.total }} total)</span></h2>
+<div class="stat-grid">
+  {% for s, n in stats.by_status.items() %}
+  <a class="stat-card" href="/tickets?status={{ s }}">
+    <span class="badge status-{{ s }}">{{ s|label }}</span>
+    <strong class="stat-count">{{ n }}</strong>
+  </a>
+  {% endfor %}
+</div>
+
+<h2>Active tickets by priority</h2>
+<div class="stat-grid">
+  {% for p, n in stats.by_priority.items() %}
+  <a class="stat-card" href="/tickets?priority={{ p }}">
+    <span class="badge prio-{{ p }}">{{ p|label }}</span>
+    <strong class="stat-count">{{ n }}</strong>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

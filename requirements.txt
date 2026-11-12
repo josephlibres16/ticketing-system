@@ -1,0 +1,17 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+jinja2>=3.1
+python-multipart>=0.0.9
+sqlalchemy>=2.0,<2.1
+alembic>=1.13
+psycopg[binary]>=3.2
+pydantic-settings>=2.4
+argon2-cffi>=23.1
+itsdangerous>=2.2
+apscheduler>=3.10,<4
+anthropic>=0.40
+google-api-python-client>=2.140
+google-auth>=2.34
+google-auth-oauthlib>=1.2
+tzdata>=2024.1
+
