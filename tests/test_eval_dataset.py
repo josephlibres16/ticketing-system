@@ -59,12 +59,10 @@ def test_non_requests_are_unclear_and_taglish_has_cross_dept():
     assert sum(1 for r in ROWS if r["category"] == "injection" and "taglish" in r["tags"]) == 2
 
 
-def test_new_rows_marked_draft_and_v1_rows_not():
+def test_no_unreviewed_draft_rows():
+    # every row has been reviewed; a new DRAFT row must be reviewed before results are reported
     for r in ROWS:
-        if "v1" in r["tags"]:
-            assert not r["notes"].startswith("DRAFT:")
-        else:
-            assert r["notes"].startswith("DRAFT:"), r["id"]
+        assert "DRAFT" not in r["notes"], r["id"]
 
 
 def test_split_and_tag_filters():

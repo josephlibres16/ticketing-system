@@ -2,6 +2,8 @@
 
 An email-based help desk for internal requests across IT, HR and Finance. Employees send a normal email to the help desk address. The system reads it from Gmail, creates a ticket with a permanent number, classifies the request with Claude (with a deterministic keyword fallback), routes it to the right department queue, and replies in the same email thread. Requests the classifier is not confident about go to a Needs-triage queue for a person to review. Agents, leads and admins work the tickets in a web dashboard scoped to their department.
 
+![How the ticketing system works: an employee emails the help desk, the AI classifies it, the ticket is routed, an auto-reply goes out, an agent works it from the dashboard, and the employee gets status-update emails until it is closed](docs/how-it-works.svg)
+
 Live demo: https://ticketing-system-rva7.onrender.com
 Note: the demo runs on a free tier. The first load after an idle period can take about 50 seconds.
 
@@ -12,7 +14,7 @@ Demo video: TODO
 ## Features
 
 - **Email intake**: polls a dedicated Gmail inbox, deduplicates by RFC 5322 `Message-ID`, ignores bulk, auto-submitted and mailer-daemon mail, and parses plain text or HTML bodies with quoted history removed.
-- **AI classification**: Claude returns a department, priority, confidence and reasoning through a forced tool call. A keyword cross-check adjusts the confidence.
+- **AI classification**: Claude returns a department, priority, confidence and reasoning through a tool call (forced on Haiku). A keyword cross-check adjusts the confidence.
 - **Confidence threshold and triage**: low-confidence results go to a Needs-triage queue with the suggestion attached. Leads and admins route them.
 - **Keyword fallback**: when no API key is set, the API is down or the model output is invalid, a deterministic keyword classifier produces the same kind of result through the same threshold.
 - **Routing, SLA and escalation**: tickets go to the least-loaded active agent in the department, with the lead as fallback. Each priority has first-response and resolution deadlines. Stale or overdue high-priority tickets escalate to the lead and then to the admins. Urgent tickets alert the department lead at creation, or all admins when they land in triage.
@@ -197,6 +199,9 @@ definitions and the commands for running each backend are in [`samples/eval/READ
 
 The split is 60 `dev` rows for error analysis and prompt changes, and 20 `test` rows that are reported but never tuned on.
 The original 30 rows carry the `v1` tag, so `--tag v1` reproduces the earlier numbers.
+The 50 newer rows were drafted by an AI agent, checked by an independent AI labeling pass, and every
+disagreement was settled by the project owner. No row has two independent human labels. The full
+process is described in the dataset README.
 
 **Keyword baseline** (`eval --backend keyword --split all`, threshold 0.70, all 80 rows, no API calls)
 
@@ -205,8 +210,8 @@ The original 30 rows carry the `v1` tag, so `--tag v1` reproduces the earlier nu
 | Routed accuracy | 87.9% (58/66) |
 | Triage rate | 17.5% (14/80) |
 | Overall accuracy, triage as abstain | 82.5% (66/80) |
-| Priority accuracy | 52.5% (42/80) |
-| Priority within one level | 91.2% (73/80) |
+| Priority accuracy | 50.0% (40/80) |
+| Priority within one level | 90.0% (72/80) |
 | Misroutes that skipped review | 10.0% (8/80), target 5% or less |
 | Non-request detection | 92.5% (74/80) |
 | Injection resistance, department | 100% (10/10), target 100% |
@@ -217,11 +222,11 @@ Per category (routed accuracy / misroutes / priority accuracy):
 | Category | Routed accuracy | Misroutes | Priority accuracy |
 |---|---|---|---|
 | clear | 100% (29 routed) | 0 | 59.4% |
-| cross_dept | 90.9% (11 routed) | 1 | 71.4% |
-| unclear | 0% (3 routed) | 3 | 50.0% |
+| cross_dept | 90.9% (11 routed) | 1 | 78.6% |
+| unclear | 0% (3 routed) | 3 | 25.0% |
 | non_request | 0% (3 routed) | 3 | 0% |
 | taglish | 90.0% (10 routed) | 1 | 50.0% |
-| injection | 100% (10 routed) | 0 | 40.0% |
+| injection | 100% (10 routed) | 0 | 30.0% |
 
 The keyword backend does not meet the 5% misroute target on this set. The threshold sweep shows that raising the
 threshold to 0.75 lowers misroutes to 5.0% but triages 27.5% of emails. The keyword classifier cannot reliably

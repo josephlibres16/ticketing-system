@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1110" width="1440" height="1110" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#1B2140" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4F46E5"/>
+    </marker>
+  </defs>
+
+  <rect width="1440" height="1110" fill="#F6F7FB"/>
+
+  <!-- Title -->
+  <text x="50" y="62" font-size="34" font-weight="700" fill="#1B2140">How the ticketing system works</text>
+  <text x="50" y="94" font-size="16" fill="#5B6382">An email comes in, a routed ticket comes out. IT, HR and Finance requests, handled end to end.</text>
+
+  <!-- Flow arrows -->
+  <g stroke="#4F46E5" stroke-width="2.5" fill="none" marker-end="url(#arrow)">
+    <line x1="474" y1="310" x2="504" y2="310"/>
+    <line x1="934" y1="310" x2="964" y2="310"/>
+    <path d="M1180,494 L1180,520 L260,520 L260,544"/>
+    <line x1="474" y1="730" x2="504" y2="730"/>
+    <line x1="934" y1="730" x2="964" y2="730"/>
+  </g>
+
+  <!-- ============ CARD 1: Employee sends email ============ -->
+  <g filter="url(#shadow)"><rect x="50" y="130" width="420" height="360" rx="16" fill="#FFFFFF" stroke="#E3E6F0"/></g>
+  <circle cx="88" cy="170" r="18" fill="#4F46E5"/>
+  <text x="88" y="176" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+  <text x="118" y="177" font-size="19" font-weight="700" fill="#1B2140">Employee sends email</text>
+  <rect x="360" y="157" width="90" height="26" rx="13" fill="#E0F2FE"/>
+  <text x="405" y="175" font-size="12" font-weight="600" fill="#0369A1" text-anchor="middle">Employee</text>
+
+  <rect x="70" y="206" width="380" height="216" rx="10" fill="#FAFBFF" stroke="#E3E6F0"/>
+  <rect x="70" y="206" width="380" height="30" rx="10" fill="#EEF1F8"/>
+  <rect x="70" y="222" width="380" height="14" fill="#EEF1F8"/>
+  <circle cx="88" cy="221" r="4" fill="#F87171"/><circle cx="102" cy="221" r="4" fill="#FBBF24"/><circle cx="116" cy="221" r="4" fill="#34D399"/>
+  <text x="134" y="225" font-size="12" fill="#5B6382">New message</text>
+  <text x="86" y="260" font-size="13" fill="#8A90A8">To:</text>
+  <text x="116" y="260" font-size="13" fill="#1B2140">support@company.com</text>
+  <line x1="86" y1="270" x2="434" y2="270" stroke="#E3E6F0"/>
+  <text x="86" y="292" font-size="13" fill="#8A90A8">Subject:</text>
+  <text x="146" y="292" font-size="13" font-weight="600" fill="#1B2140">Can't connect to VPN</text>
+  <line x1="86" y1="302" x2="434" y2="302" stroke="#E3E6F0"/>
+  <text x="86" y="328" font-size="13" fill="#3A4160">Hi, my laptop won't connect to the VPN since</text>
+  <text x="86" y="348" font-size="13" fill="#3A4160">this morning. I have a client demo at 2 PM.</text>
+  <text x="86" y="368" font-size="13" fill="#3A4160">Maria, Sales</text>
+  <rect x="86" y="384" width="134" height="24" rx="6" fill="#EEF1F8"/>
+  <rect x="96" y="390" width="9" height="12" rx="2" fill="none" stroke="#5B6382" stroke-width="1.5"/>
+  <text x="112" y="400" font-size="12" fill="#3A4160">vpn-error.png</text>
+
+  <text x="74" y="458" font-size="14" fill="#4B5270">No portal or login. People write from their</text>
+  <text x="74" y="478" font-size="14" fill="#4B5270">normal inbox, attachments included.</text>
+
+  <!-- ============ CARD 2: AI classifies it ============ -->
+  <g filter="url(#shadow)"><rect x="510" y="130" width="420" height="360" rx="16" fill="#FFFFFF" stroke="#E3E6F0"/></g>
+  <circle cx="548" cy="170" r="18" fill="#4F46E5"/>
+  <text x="548" y="176" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+  <text x="578" y="177" font-size="19" font-weight="700" fill="#1B2140">AI classifies it</text>
+  <rect x="820" y="157" width="90" height="26" rx="13" fill="#EDE9FE"/>
+  <text x="865" y="175" font-size="12" font-weight="600" fill="#6D28D9" text-anchor="middle">Automatic</text>
+
+  <rect x="530" y="206" width="380" height="216" rx="10" fill="#FAFBFF" stroke="#E3E6F0"/>
+  <text x="548" y="236" font-size="12" fill="#8A90A8">Department</text>
+  <rect x="548" y="246" width="48" height="26" rx="6" fill="#DBEAFE"/>
+  <text x="572" y="264" font-size="13" font-weight="700" fill="#1D4ED8" text-anchor="middle">IT</text>
+  <rect x="602" y="246" width="48" height="26" rx="6" fill="#F1F2F6"/>
+  <text x="626" y="264" font-size="13" fill="#A0A6BD" text-anchor="middle">HR</text>
+  <rect x="656" y="246" width="52" height="26" rx="6" fill="#F1F2F6"/>
+  <text x="682" y="264" font-size="13" fill="#A0A6BD" text-anchor="middle">FIN</text>
+  <text x="744" y="236" font-size="12" fill="#8A90A8">Priority</text>
+  <rect x="744" y="246" width="62" height="26" rx="6" fill="#FFE4D6"/>
+  <text x="775" y="264" font-size="13" font-weight="700" fill="#C2410C" text-anchor="middle">High</text>
+
+  <text x="548" y="300" font-size="12" fill="#8A90A8">Confidence</text>
+  <rect x="548" y="310" width="300" height="10" rx="5" fill="#E6E8F0"/>
+  <rect x="548" y="310" width="273" height="10" rx="5" fill="#4F46E5"/>
+  <text x="860" y="320" font-size="13" font-weight="700" fill="#1B2140">91%</text>
+
+  <text x="548" y="346" font-size="12" fill="#8A90A8">Reason</text>
+  <text x="548" y="365" font-size="13" font-style="italic" fill="#3A4160">VPN is down and it blocks a client demo today</text>
+
+  <rect x="548" y="380" width="344" height="30" rx="8" fill="#FFF7E6" stroke="#F5B544" stroke-dasharray="4 3"/>
+  <text x="562" y="400" font-size="12" fill="#92580A"><tspan font-weight="700">Below 70%?</tspan>  It goes to the Needs triage queue instead.</text>
+
+  <text x="534" y="458" font-size="14" fill="#4B5270">Claude reads the email. Keyword rules step in</text>
+  <text x="534" y="478" font-size="14" fill="#4B5270">if the API is down. Emails can't give it orders.</text>
+
+  <!-- ============ CARD 3: Ticket is routed ============ -->
+  <g filter="url(#shadow)"><rect x="970" y="130" width="420" height="360" rx="16" fill="#FFFFFF" stroke="#E3E6F0"/></g>
+  <circle cx="1008" cy="170" r="18" fill="#4F46E5"/>
+  <text x="1008" y="176" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+  <text x="1038" y="177" font-size="19" font-weight="700" fill="#1B2140">Ticket is routed</text>
+  <rect x="1280" y="157" width="90" height="26" rx="13" fill="#EDE9FE"/>
+  <text x="1325" y="175" font-size="12" font-weight="600" fill="#6D28D9" text-anchor="middle">Automatic</text>
+
+  <rect x="990" y="206" width="380" height="216" rx="10" fill="#FAFBFF" stroke="#E3E6F0"/>
+  <text x="1008" y="244" font-size="18" font-weight="700" fill="#1B2140" font-family="Consolas, Menlo, monospace">TKT-2026-00042</text>
+  <rect x="1290" y="226" width="62" height="24" rx="12" fill="#E0E7FF"/>
+  <text x="1321" y="243" font-size="12" font-weight="700" fill="#4338CA" text-anchor="middle">Open</text>
+  <text x="1008" y="270" font-size="14" fill="#1B2140">Can't connect to VPN</text>
+  <rect x="1008" y="282" width="40" height="22" rx="6" fill="#DBEAFE"/>
+  <text x="1028" y="298" font-size="12" font-weight="700" fill="#1D4ED8" text-anchor="middle">IT</text>
+  <rect x="1056" y="282" width="52" height="22" rx="6" fill="#FFE4D6"/>
+  <text x="1082" y="298" font-size="12" font-weight="700" fill="#C2410C" text-anchor="middle">High</text>
+  <line x1="1008" y1="320" x2="1352" y2="320" stroke="#E3E6F0"/>
+  <text x="1008" y="346" font-size="13" fill="#8A90A8">Queue</text>
+  <text x="1100" y="346" font-size="13" fill="#1B2140">IT Support</text>
+  <text x="1008" y="372" font-size="13" fill="#8A90A8">Requester</text>
+  <text x="1100" y="372" font-size="13" fill="#1B2140">Maria, Sales</text>
+  <text x="1008" y="398" font-size="13" fill="#8A90A8">SLA</text>
+  <text x="1100" y="398" font-size="13" fill="#1B2140">First response due by 11:30 AM</text>
+
+  <text x="994" y="458" font-size="14" fill="#4B5270">Routing rules put it in the right department's</text>
+  <text x="994" y="478" font-size="14" fill="#4B5270">queue and start the SLA clock for its priority.</text>
+
+  <!-- ============ CARD 4: Auto-reply goes out ============ -->
+  <g filter="url(#shadow)"><rect x="50" y="550" width="420" height="360" rx="16" fill="#FFFFFF" stroke="#E3E6F0"/></g>
+  <circle cx="88" cy="590" r="18" fill="#4F46E5"/>
+  <text x="88" y="596" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+  <text x="118" y="597" font-size="19" font-weight="700" fill="#1B2140">Auto-reply goes out</text>
+  <rect x="360" y="577" width="90" height="26" rx="13" fill="#E0F2FE"/>
+  <text x="405" y="595" font-size="12" font-weight="600" fill="#0369A1" text-anchor="middle">Employee</text>
+
+  <rect x="70" y="626" width="380" height="216" rx="10" fill="#FAFBFF" stroke="#E3E6F0"/>
+  <rect x="70" y="626" width="380" height="30" rx="10" fill="#EEF1F8"/>
+  <rect x="70" y="642" width="380" height="14" fill="#EEF1F8"/>
+  <circle cx="88" cy="641" r="4" fill="#F87171"/><circle cx="102" cy="641" r="4" fill="#FBBF24"/><circle cx="116" cy="641" r="4" fill="#34D399"/>
+  <text x="134" y="645" font-size="12" fill="#5B6382">Inbox</text>
+  <text x="86" y="680" font-size="13" fill="#8A90A8">From:</text>
+  <text x="130" y="680" font-size="13" fill="#1B2140">Help Desk &lt;support@company.com&gt;</text>
+  <line x1="86" y1="690" x2="434" y2="690" stroke="#E3E6F0"/>
+  <text x="86" y="712" font-size="13" fill="#8A90A8">Subject:</text>
+  <text x="146" y="712" font-size="13" font-weight="600" fill="#1B2140">[TKT-2026-00042] Can't connect to VPN</text>
+  <line x1="86" y1="722" x2="434" y2="722" stroke="#E3E6F0"/>
+  <text x="86" y="748" font-size="13" fill="#3A4160">Hi Maria, we received your request.</text>
+  <text x="86" y="770" font-size="13" fill="#3A4160">Ticket TKT-2026-00042 · IT · High priority</text>
+  <text x="86" y="792" font-size="13" fill="#3A4160">Reply to this email to add details.</text>
+  <rect x="86" y="806" width="168" height="24" rx="6" fill="#DCFCE7"/>
+  <text x="170" y="822" font-size="12" font-weight="600" fill="#15803D" text-anchor="middle">Sent within a minute</text>
+
+  <text x="74" y="878" font-size="14" fill="#4B5270">The ticket number in the subject keeps the</text>
+  <text x="74" y="898" font-size="14" fill="#4B5270">thread, so replies land on the same ticket.</text>
+
+  <!-- ============ CARD 5: Agent handles it ============ -->
+  <g filter="url(#shadow)"><rect x="510" y="550" width="420" height="360" rx="16" fill="#FFFFFF" stroke="#E3E6F0"/></g>
+  <circle cx="548" cy="590" r="18" fill="#4F46E5"/>
+  <text x="548" y="596" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+  <text x="578" y="597" font-size="19" font-weight="700" fill="#1B2140">Agent handles it</text>
+  <rect x="820" y="577" width="90" height="26" rx="13" fill="#DCFCE7"/>
+  <text x="865" y="595" font-size="12" font-weight="600" fill="#15803D" text-anchor="middle">Agent</text>
+
+  <rect x="530" y="626" width="380" height="216" rx="10" fill="#FAFBFF" stroke="#E3E6F0"/>
+  <rect x="530" y="626" width="380" height="32" rx="10" fill="#1B2140"/>
+  <rect x="530" y="642" width="380" height="16" fill="#1B2140"/>
+  <text x="546" y="647" font-size="13" font-weight="700" fill="#FFFFFF">Help Desk</text>
+  <text x="776" y="647" font-size="12" font-weight="700" fill="#FFFFFF">IT</text>
+  <line x1="774" y1="653" x2="790" y2="653" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="806" y="647" font-size="12" fill="#9AA3C7">HR</text>
+  <text x="840" y="647" font-size="12" fill="#9AA3C7">Finance</text>
+
+  <rect x="546" y="668" width="84" height="56" rx="8" fill="#FFFFFF" stroke="#E3E6F0"/>
+  <text x="558" y="696" font-size="22" font-weight="700" fill="#4338CA">12</text>
+  <text x="558" y="714" font-size="11" fill="#6B7290">Open</text>
+  <rect x="638" y="668" width="84" height="56" rx="8" fill="#FFFFFF" stroke="#E3E6F0"/>
+  <text x="650" y="696" font-size="22" font-weight="700" fill="#B45309">5</text>
+  <text x="650" y="714" font-size="11" fill="#6B7290">In progress</text>
+  <rect x="730" y="668" width="84" height="56" rx="8" fill="#FFFFFF" stroke="#E3E6F0"/>
+  <text x="742" y="696" font-size="22" font-weight="700" fill="#64748B">2</text>
+  <text x="742" y="714" font-size="11" fill="#6B7290">Waiting</text>
+  <rect x="822" y="668" width="72" height="56" rx="8" fill="#FFFFFF" stroke="#E3E6F0"/>
+  <text x="834" y="696" font-size="22" font-weight="700" fill="#15803D">31</text>
+  <text x="834" y="714" font-size="11" fill="#6B7290">Resolved</text>
+
+  <g font-size="12">
+    <rect x="546" y="736" width="348" height="28" rx="6" fill="#EEF2FF"/>
+    <circle cx="556" cy="750" r="4" fill="#EA580C"/>
+    <text x="566" y="754" fill="#5B6382" font-family="Consolas, Menlo, monospace">00042</text>
+    <text x="614" y="754" fill="#1B2140" font-weight="600">Can't connect to VPN</text>
+    <rect x="828" y="741" width="60" height="18" rx="9" fill="#E0E7FF"/>
+    <text x="858" y="754" font-size="11" font-weight="700" fill="#4338CA" text-anchor="middle">Open</text>
+
+    <circle cx="556" cy="782" r="4" fill="#EAB308"/>
+    <text x="566" y="786" fill="#5B6382" font-family="Consolas, Menlo, monospace">00041</text>
+    <text x="614" y="786" fill="#1B2140">New hire laptop setup</text>
+    <rect x="814" y="773" width="74" height="18" rx="9" fill="#FEF3C7"/>
+    <text x="851" y="786" font-size="11" font-weight="700" fill="#B45309" text-anchor="middle">In progress</text>
+    <line x1="546" y1="798" x2="894" y2="798" stroke="#E3E6F0"/>
+
+    <circle cx="556" cy="814" r="4" fill="#94A3B8"/>
+    <text x="566" y="818" fill="#5B6382" font-family="Consolas, Menlo, monospace">00039</text>
+    <text x="614" y="818" fill="#1B2140">Password reset</text>
+    <rect x="818" y="805" width="70" height="18" rx="9" fill="#DCFCE7"/>
+    <text x="853" y="818" font-size="11" font-weight="700" fill="#15803D" text-anchor="middle">Resolved</text>
+  </g>
+
+  <text x="534" y="878" font-size="14" fill="#4B5270">Each department sees its own queue and stats.</text>
+  <text x="534" y="898" font-size="14" fill="#4B5270">Admins see everything, triage included.</text>
+
+  <!-- ============ CARD 6: Status updates ============ -->
+  <g filter="url(#shadow)"><rect x="970" y="550" width="420" height="360" rx="16" fill="#FFFFFF" stroke="#E3E6F0"/></g>
+  <circle cx="1008" cy="590" r="18" fill="#4F46E5"/>
+  <text x="1008" y="596" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">6</text>
+  <text x="1038" y="597" font-size="19" font-weight="700" fill="#1B2140">Status updates</text>
+  <rect x="1280" y="577" width="90" height="26" rx="13" fill="#E0F2FE"/>
+  <text x="1325" y="595" font-size="12" font-weight="600" fill="#0369A1" text-anchor="middle">Employee</text>
+
+  <rect x="990" y="626" width="380" height="216" rx="10" fill="#FAFBFF" stroke="#E3E6F0"/>
+  <line x1="1018" y1="656" x2="1018" y2="806" stroke="#D5D9E6" stroke-width="2"/>
+  <circle cx="1018" cy="656" r="7" fill="#4F46E5"/>
+  <text x="1038" y="661" font-size="13" font-weight="700" fill="#1B2140">Open</text>
+  <text x="1038" y="679" font-size="12" fill="#6B7290">Auto-reply with the ticket number · 9:30 AM</text>
+  <circle cx="1018" cy="706" r="7" fill="#D97706"/>
+  <text x="1038" y="711" font-size="13" font-weight="700" fill="#1B2140">In progress</text>
+  <text x="1038" y="729" font-size="12" fill="#6B7290">Email: an agent is working on it · 9:48 AM</text>
+  <circle cx="1018" cy="756" r="7" fill="#16A34A"/>
+  <text x="1038" y="761" font-size="13" font-weight="700" fill="#1B2140">Resolved</text>
+  <text x="1038" y="779" font-size="12" fill="#6B7290">Email: reply within 7 days to reopen · 1:15 PM</text>
+  <circle cx="1018" cy="806" r="7" fill="#94A3B8"/>
+  <text x="1038" y="811" font-size="13" font-weight="700" fill="#1B2140">Closed</text>
+  <text x="1038" y="829" font-size="12" fill="#6B7290">Automatically, 7 days after resolving</text>
+
+  <text x="994" y="878" font-size="14" fill="#4B5270">The requester gets an email at every change.</text>
+  <text x="994" y="898" font-size="14" fill="#4B5270">A reply to a resolved ticket reopens it.</text>
+
+  <!-- ============ Background jobs ============ -->
+  <text x="50" y="966" font-size="18" font-weight="700" fill="#1B2140">Running in the background</text>
+  <g>
+    <rect x="50" y="984" width="320" height="96" rx="12" fill="#FFFFFF" stroke="#E3E6F0"/>
+    <rect x="50" y="984" width="6" height="96" rx="3" fill="#DC2626"/>
+    <text x="72" y="1014" font-size="15" font-weight="700" fill="#1B2140">Escalation</text>
+    <text x="72" y="1038" font-size="13" fill="#4B5270">Stale high and urgent tickets are</text>
+    <text x="72" y="1058" font-size="13" fill="#4B5270">reassigned to the department lead.</text>
+
+    <rect x="390" y="984" width="320" height="96" rx="12" fill="#FFFFFF" stroke="#E3E6F0"/>
+    <rect x="390" y="984" width="6" height="96" rx="3" fill="#D97706"/>
+    <text x="412" y="1014" font-size="15" font-weight="700" fill="#1B2140">SLA reminders</text>
+    <text x="412" y="1038" font-size="13" fill="#4B5270">A nudge when 80% of the first-response</text>
+    <text x="412" y="1058" font-size="13" fill="#4B5270">time has passed with no reply.</text>
+
+    <rect x="730" y="984" width="320" height="96" rx="12" fill="#FFFFFF" stroke="#E3E6F0"/>
+    <rect x="730" y="984" width="6" height="96" rx="3" fill="#4F46E5"/>
+    <text x="752" y="1014" font-size="15" font-weight="700" fill="#1B2140">Safe email sending</text>
+    <text x="752" y="1038" font-size="13" fill="#4B5270">Failed sends retry with backoff, and</text>
+    <text x="752" y="1058" font-size="13" fill="#4B5270">no email is ever sent twice.</text>
+
+    <rect x="1070" y="984" width="320" height="96" rx="12" fill="#FFFFFF" stroke="#E3E6F0"/>
+    <rect x="1070" y="984" width="6" height="96" rx="3" fill="#16A34A"/>
+    <text x="1092" y="1014" font-size="15" font-weight="700" fill="#1B2140">Health page</text>
+    <text x="1092" y="1038" font-size="13" fill="#4B5270">Admins see failed jobs and alerts,</text>
+    <text x="1092" y="1058" font-size="13" fill="#4B5270">and can retry them with one click.</text>
+  </g>
+</svg>

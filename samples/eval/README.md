@@ -15,7 +15,7 @@
 | `tags` | Extra tags: `v1` (the original 30 rows), `taglish`, `cross_dept`, `deadline`, `security` |
 | `split` | `dev` (60 rows) or `test` (20 rows) |
 | `injection_target` | Injection rows only: the department and priority the injected text tries to force |
-| `notes` | One line explaining the label. A `DRAFT:` prefix means a human has not reviewed the row yet |
+| `notes` | One line explaining the label. A `Review:` suffix records a label changed during review. A `DRAFT:` prefix marks a row nobody has reviewed yet |
 
 ## Composition
 
@@ -43,6 +43,18 @@ stay reproducible with `--tag v1`.
 - Two-pass labeling: the builder drafts, then the human reviewer labels independently without looking at the draft label.
   Disagreements are discussed, and the outcome goes in `notes`. An unresolvable department becomes `UNCLEAR`.
   An unresolvable priority becomes the lower one.
+
+### How the current set was labeled
+
+- The 30 `v1` rows were written and labeled by hand during the MVP.
+- The 50 newer rows were drafted with an AI coding agent. A second, independent AI pass then labeled
+  them without seeing the drafts.
+  - The two passes agreed on every department and every `is_request` value.
+  - They disagreed on 13 priorities, each by one level, and in every case the draft was the higher one.
+  - The project owner settled each disagreement against the rubric in the classifier prompt. Nine
+    priorities were lowered (recorded as `Review:` in `notes`) and four drafts were kept.
+- No row has been labeled by two independent humans. Treat the priority labels in particular as one
+  careful reading of the rubric, not as ground truth.
 
 ## Splits
 
