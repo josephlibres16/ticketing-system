@@ -1,4 +1,6 @@
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+from app import logctx
 from app.config import get_settings
 from app.logging_config import configure_logging
 from app.routers import admin, auth, dashboard, internal, tickets
@@ -65,6 +68,34 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
+
+    @app.middleware("http")
+    async def request_log(request: Request, call_next):
+        """Bind a request id, return it as X-Request-ID and log one line per request (SPEC 11.5)."""
+        rid = uuid.uuid4().hex[:8]
+        path = request.url.path
+        quiet = path == "/healthz" or path.startswith("/static")
+        started = time.perf_counter()
+        status_code = 500
+        with logctx.bind(request_id=rid):
+            try:
+                response = await call_next(request)
+                status_code = response.status_code
+                response.headers["X-Request-ID"] = rid
+                return response
+            finally:
+                if not quiet:
+                    session = request.scope.get("session") or {}
+                    uid = session.get("user_id")
+                    logger.info(
+                        "request",
+                        extra={
+                            "event": "request", "method": request.method, "path": path,
+                            "status_code": status_code,
+                            "duration_ms": int((time.perf_counter() - started) * 1000),
+                            **({"user_id": uid} if isinstance(uid, int) else {}),
+                        },
+                    )
 
     def _error_page(request: Request, status_code: int, heading: str, message: str) -> Response:
         # Static context only: no session, user or DB access, so this can never fail or leak details.

@@ -6,7 +6,7 @@ from app.models import EmailLog, Ticket, TicketStatusHistory, User
 from app.services import escalation, tickets
 from tests.conftest import make_ticket
 
-ZERO = {"E1": 0, "E2": 0, "E3": 0, "E4": 0, "E5": 0}
+ZERO = {"R1": 0, "E1": 0, "E2": 0, "E3": 0, "E4": 0, "E5": 0}
 
 
 def esc_emails(db, ticket):
@@ -140,15 +140,15 @@ def test_e4_triage_after_two_hours_emails_admins_once(db):
     assert len(esc_emails(db, t)) == 1
 
 
-def test_e5_auto_close_resolved_after_72h(db):
+def test_e5_auto_close_resolved_after_7_days(db):
     t = make_ticket(db, "IT", priority="medium")
     agent = user(db, "it.agent1@example.com")
     tickets.transition(db, t, "resolved", agent)
     db.commit()
     before = db.query(EmailLog).filter(EmailLog.ticket_id == t.id).count()
     assert t.resolved_at is not None
-    assert escalation.run_escalations(db, t.resolved_at + timedelta(hours=71))["E5"] == 0
-    now = t.resolved_at + timedelta(hours=73)
+    assert escalation.run_escalations(db, t.resolved_at + timedelta(days=7) - timedelta(minutes=1))["E5"] == 0
+    now = t.resolved_at + timedelta(days=7, minutes=1)
     r = escalation.run_escalations(db, now)
     assert r["E5"] == 1
     db.refresh(t)

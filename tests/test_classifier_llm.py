@@ -52,9 +52,9 @@ def test_valid_tool_call():
 
 def test_request_is_forced_tool_call_with_prompt():
     client = StubClient(tool_response(GOOD))
-    ClaudeClassifier(model="m-x", client=client).classify(EMAIL)
+    ClaudeClassifier(model="claude-haiku-5-5", client=client).classify(EMAIL)
     (kw,) = client.calls
-    assert kw["model"] == "m-x"
+    assert kw["model"] == "claude-haiku-5-5"
     assert kw["tool_choice"] == {"type": "tool", "name": "record_classification"}
     assert kw["tools"][0]["name"] == "record_classification"
     assert "<subject>VPN is down</subject>" in kw["messages"][0]["content"]

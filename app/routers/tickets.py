@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import re
+import uuid
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.db import get_db
@@ -22,7 +24,8 @@ router = APIRouter(dependencies=[Depends(csrf_protect)])
 
 PAGE_SIZE = 25
 MAX_TEXT = 10_000
-CONVERSATION_KINDS = ("new_request", "requester_reply", "agent_reply", "auto_reply", "status_update")
+_NONCE_RE = re.compile(r"[0-9a-f]{8,64}")
+CONVERSATION_KINDS =("new_request", "requester_reply", "agent_reply", "auto_reply", "status_update")
 
 
 def _like(term: str) -> str:
@@ -149,6 +152,7 @@ def _detail_context(db: Session, user: User, ticket: Ticket, error: str | None =
         "departments": db.scalars(select(Department).order_by(Department.code)).all(),
         "can_reroute": user.role in ("lead", "admin"),
         "error": error,
+        "reply_nonce": uuid.uuid4().hex,  # idempotency key for the reply form (SPEC 11.1)
     }
 
 
@@ -302,12 +306,35 @@ def reply(
     request: Request,
     number: str,
     body: str = Form(..., max_length=MAX_TEXT),
+    idem: str = Form("", max_length=64),
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
     gateway: MailGateway = Depends(get_mail_gateway),
 ):
     ticket = get_scoped_ticket(db, user, number)
-    return _apply(request, db, gateway, user, ticket, "Reply sent.", lambda: svc.post_reply(db, ticket, body, user))
+    nonce = idem if _NONCE_RE.fullmatch(idem) else None  # absent/garbled nonce: keyed by history id instead
+    sent: list = []
+
+    def go():
+        sent.append(svc.post_reply(db, ticket, body, user, idem=nonce))
+
+    try:
+        go()
+        db.commit()
+    except svc.InvalidChange as exc:
+        db.rollback()
+        return render(
+            request, "ticket_detail.html", _detail_context(db, user, ticket, error=str(exc)),
+            status_code=400, user=user,
+        )
+    except IntegrityError:  # lost a double-submit race on the dedupe key: the other request sent it
+        db.rollback()
+        return _done(request, ticket, "Reply already sent.")
+    if sent[0] is None:  # repeat submit of the same form: nothing was written
+        db.rollback()
+        return _done(request, ticket, "Reply already sent.")
+    outbox.send_pending(db, gateway)
+    return _done(request, ticket, "Reply sent.")
 
 
 @router.post("/tickets/{number}/notes")

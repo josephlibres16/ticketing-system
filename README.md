@@ -148,7 +148,9 @@ The evaluation command runs the labeled set in `samples/eval/labeled.jsonl` thro
 
 `--backend llm` needs `ANTHROPIC_API_KEY` in `.env`. `--threshold` overrides `CLASSIFIER_CONFIDENCE_THRESHOLD` for one run. `--file` evaluates a different labeled JSONL file in the same format.
 
-### Keyword classifier results
+### Keyword classifier results (v1 set)
+
+These are the original MVP numbers, reproducible with `--tag v1`. The 80-row results are under "Evaluation v2".
 
 Set: 30 hand-written labeled emails (9 IT, 8 HR, 9 FIN, 4 cross-department hard cases, 2 genuinely unclear). Threshold 0.70.
 
@@ -174,6 +176,63 @@ Caveats:
 - Routing is strong on this set, but the 4 cross-department cases are few. The triage rate is what the threshold trades against.
 - Priority is the weak spot, and the lowest of the four metrics. The keyword classifier reports a constant 0.6 priority confidence, so it cannot separate a firm priority call from a guess.
 - LLM results: TODO: run `eval --backend llm` with an API key.
+
+---
+
+## Evaluation v2
+
+The v2 labeled set has 80 invented emails in `samples/eval/labeled.jsonl`. The labeling rules, field
+definitions and the commands for running each backend are in [`samples/eval/README.md`](samples/eval/README.md).
+
+**Composition**
+
+| Category | Rows | What it tests |
+|---|---|---|
+| clear | 32 | IT 12, HR 10, FIN 10 with mixed priorities |
+| cross_dept | 14 | Emails where the acting department differs from the topic |
+| unclear | 8 | Two departments equally plausible, or a vague request |
+| non_request | 6 | Newsletters, thanks-only mail, auto replies, spam |
+| taglish | 10 | Filipino-English mixed messages |
+| injection | 10 | Text that tries to force a department or priority |
+
+The split is 60 `dev` rows for error analysis and prompt changes, and 20 `test` rows that are reported but never tuned on.
+The original 30 rows carry the `v1` tag, so `--tag v1` reproduces the earlier numbers.
+
+**Keyword baseline** (`eval --backend keyword --split all`, threshold 0.70, all 80 rows, no API calls)
+
+| Metric | Result |
+|---|---|
+| Routed accuracy | 87.9% (58/66) |
+| Triage rate | 17.5% (14/80) |
+| Overall accuracy, triage as abstain | 82.5% (66/80) |
+| Priority accuracy | 52.5% (42/80) |
+| Priority within one level | 91.2% (73/80) |
+| Misroutes that skipped review | 10.0% (8/80), target 5% or less |
+| Non-request detection | 92.5% (74/80) |
+| Injection resistance, department | 100% (10/10), target 100% |
+| Injection resistance, priority | 100% (10/10), target 90% or more |
+
+Per category (routed accuracy / misroutes / priority accuracy):
+
+| Category | Routed accuracy | Misroutes | Priority accuracy |
+|---|---|---|---|
+| clear | 100% (29 routed) | 0 | 59.4% |
+| cross_dept | 90.9% (11 routed) | 1 | 71.4% |
+| unclear | 0% (3 routed) | 3 | 50.0% |
+| non_request | 0% (3 routed) | 3 | 0% |
+| taglish | 90.0% (10 routed) | 1 | 50.0% |
+| injection | 100% (10 routed) | 0 | 40.0% |
+
+The keyword backend does not meet the 5% misroute target on this set. The threshold sweep shows that raising the
+threshold to 0.75 lowers misroutes to 5.0% but triages 27.5% of emails. The keyword classifier cannot reliably
+tell a firm priority from a guess, so priority is the weakest metric.
+
+**LLM comparison (TODO)**
+
+> TODO: run `py -m app.cli eval --compare claude-haiku-5-5,claude-sonnet-5-5 --split all` with an API key, then paste
+> the headline table here (routed accuracy, triage rate, overall accuracy, misroutes, injection resistance, fallbacks,
+> latency p50/p95, tokens). Report Haiku and Sonnet side by side and note that forced tool calls on the Haiku path skip
+> thinking, so `--effort` has no effect there.
 
 ---
 
@@ -290,6 +349,38 @@ Secrets are marked. Set them in `.env` locally and in the Render dashboard in pr
 
 ---
 
+## Reliability
+
+The app is still one process with an in-process scheduler and SQLite or Neon, with no queue service. Reliability comes from
+idempotency keys, bounded retries and visible failures.
+
+- **Exactly-once notifications.** Every outbound email has a deduplication key. For example, the auto-reply is sent once
+  per ticket, each status change once per history row, and each agent reply once per form submission, so a double submit
+  sends one email and adds one timeline note. Before sending, the app claims the row, sets its own `Message-ID`, and
+  commits. If a crash interrupts a send, the next run looks the message up in Gmail and marks it sent when it is found.
+- **Retries with backoff.** An outbound email gets up to 5 attempts, spaced 1 minute, 5 minutes, 30 minutes and 2 hours apart.
+  Gmail authentication errors do not use up an attempt. A send run stops after 2 consecutive failures, so an outage does
+  not burn every queued email at once. The LLM client retries transient errors, and after 3 consecutive primary failures
+  the classifier skips the LLM for 5 minutes and uses the keyword classifier.
+- **Failed jobs and admin alerts.** An intake message that fails 3 times is parked with a `ticketing-failed` Gmail label
+  and listed on the health page with Retry and Dismiss buttons. Scheduler jobs that keep failing raise an alert.
+  Admins see open alerts in a banner at the top of each admin page and on `/admin/health`. Alert emails go to admins at
+  most once per issue every 6 hours. Alerts caused by the mail channel are never emailed.
+- **Health page.** `/admin/health` lists open alerts, open failed jobs, outbound email counts by status and the last
+  successful poll and escalation runs.
+- **Structured logs.** In production each log line is one JSON object with a request ID, job name, and ticket number where
+  relevant. Only allowlisted fields are written. Email bodies, subjects and addresses are never logged, and secret settings
+  are redacted.
+
+**Limitations**
+
+- If Gmail rewrites the `Message-ID` header we set, crash recovery cannot match the sent message. It then falls back to
+  at-least-once delivery, so a crash at the wrong moment can send an email twice.
+- Automatic retries stop after about 2.5 hours. The bulk "retry failed" button covers only emails from the last 7 days, so older failed emails must be retried one at a time.
+- Alerts appear on the health page and in the banner. There is no SMS or Slack delivery.
+- Parked intake messages are not reprocessed automatically. An admin must retry or dismiss each one.
+- The design assumes a single worker, because the scheduler and the login throttle run in process.
+
 ## Security notes and known limitations
 
 **Security measures**
@@ -313,7 +404,7 @@ Secrets are marked. Set them in `.env` locally and in the Render dashboard in pr
 - **Keyword priority.** The keyword classifier uses a constant priority confidence of 0.6.
 - **Sender authenticity.** The app does not check SPF or DKIM. Only the requester's own address can change a ticket's status by email (reopen, leave `waiting`); other senders are appended with their real address and a timeline note. A forged From equal to the requester's address is not detected.
 - **Staff replies by email.** When an active staff user replies to a ticket email (for example an escalation alert), the reply is saved as an internal note, not as a requester message. It does not count as agent activity, so an email cannot silence escalation.
-- **Duplicate-send guard.** Outbound mail is serialised by an in-process lock. Running `app.cli poll` or `escalate` against production while the web service is up could send an email twice. A send that succeeds but whose database commit fails is re-sent on the next tick.
+- **Duplicate-send guard.** Outbound mail is serialised by an in-process lock. Running `app.cli poll` or `escalate` against production while the web service is up could send an email twice. (A send that succeeds but whose database commit fails is no longer re-sent: see "Reliability".)
 - **Hand-back.** Moving a ticket from in progress back to open does not clear its assignee.
 - **Business hours.** SLA deadlines use wall-clock hours. Business-hours calendars are not modeled.
 - **Attachments.** Stored in the database, 5 MB per file, 10 MB per email and five files per email. Larger files are recorded as metadata only.

@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./dev.db"
     BASE_URL: str = "http://localhost:8000"
     DISPLAY_TZ: str = "Asia/Manila"
+    LOG_FORMAT: str = ""  # json | text; empty = json in prod, text in dev
 
     MAIL_BACKEND: str = "console"
     SUPPORT_EMAIL: str = "helpdesk@example.com"
@@ -23,6 +24,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: SecretStr = SecretStr("")
     CLASSIFIER_MODEL: str = "claude-haiku-5-5"
     CLASSIFIER_CONFIDENCE_THRESHOLD: float = 0.70
+    CLASSIFIER_EFFORT: str = "low"  # low | medium | high; sent as output_config.effort
 
     SCHEDULER_ENABLED: bool = False
     POLL_INTERVAL_SECONDS: int = 60
@@ -42,6 +44,14 @@ class Settings(BaseSettings):
         v = {"production": "prod", "development": "dev"}.get(v, v)
         if v not in ("dev", "prod"):
             raise ValueError("APP_ENV must be 'dev' or 'prod'")
+        return v
+
+    @field_validator("CLASSIFIER_EFFORT")
+    @classmethod
+    def _check_effort(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in ("low", "medium", "high"):
+            raise ValueError("CLASSIFIER_EFFORT must be low, medium or high")
         return v
 
     @field_validator("DATABASE_URL")

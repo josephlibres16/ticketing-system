@@ -18,9 +18,15 @@ from app.config import get_settings
 from app.db import get_db
 from app.deps import get_mail_gateway
 from app.mail.base import MailGateway
-from app.models import EMAIL_DIRECTIONS, EMAIL_STATUSES, USER_ROLES, Department, EmailLog, Ticket, User
+from datetime import timedelta
+
+from app.db import utcnow
+from app.models import (
+    EMAIL_DIRECTIONS, EMAIL_STATUSES, USER_ROLES, AdminAlert, Department, EmailLog, FailedJob, Ticket, User,
+)
+from app.scheduler import last_success
 from app.security import csrf_protect, hash_password, require_role
-from app.services import intake, outbox
+from app.services import health, intake, outbox
 from app.templating import flash, render
 
 router = APIRouter(dependencies=[Depends(csrf_protect)])
@@ -228,3 +234,155 @@ def emails_list(
         },
         user=user,
     )
+
+
+RETRY_FAILED_WINDOW = timedelta(days=7)
+
+
+def _requeue(row: EmailLog) -> None:
+    row.status, row.attempts, row.next_attempt_at, row.error = "queued", 0, None, None
+
+
+@router.post("/admin/emails/retry-failed")
+def emails_retry_failed(
+    request: Request,
+    user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+    gateway: MailGateway = Depends(get_mail_gateway),
+):
+    """Requeue every failed outbound email from the last 7 days (older ones do more harm than good)."""
+    cutoff = utcnow() - RETRY_FAILED_WINDOW
+    rows = db.scalars(
+        select(EmailLog).where(
+            EmailLog.direction == "outbound", EmailLog.status == "failed", EmailLog.created_at >= cutoff
+        )
+    ).all()
+    for r in rows:
+        _requeue(r)
+    db.commit()
+    outbox.send_pending(db, gateway)
+    flash(request, f"Requeued {len(rows)} failed email(s).")
+    return RedirectResponse("/admin/emails", status_code=303)
+
+
+@router.post("/admin/emails/{email_id}/retry")
+def email_retry(
+    email_id: int,
+    request: Request,
+    user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+    gateway: MailGateway = Depends(get_mail_gateway),
+):
+    row = db.get(EmailLog, email_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Email not found")
+    if row.direction != "outbound" or row.status != "failed":
+        flash(request, "Only failed outbound emails can be retried.")
+        return RedirectResponse("/admin/emails", status_code=303)
+    _requeue(row)
+    db.commit()
+    outbox.send_pending(db, gateway)
+    flash(request, "Email requeued.")
+    return RedirectResponse("/admin/emails", status_code=303)
+
+
+# ------------------------------------------------------------------ health
+RECENT_JOBS = 20
+
+
+@router.get("/admin/health")
+def health_page(request: Request, user: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
+    open_jobs = db.scalars(
+        select(FailedJob).where(FailedJob.status == "open").order_by(FailedJob.last_failed_at.desc())
+    ).all()
+    recent_jobs = db.scalars(
+        select(FailedJob).where(FailedJob.status != "open").order_by(FailedJob.last_failed_at.desc()).limit(RECENT_JOBS)
+    ).all()
+    failed_recent = db.scalar(
+        select(func.count()).select_from(EmailLog).where(
+            EmailLog.direction == "outbound", EmailLog.status == "failed",
+            EmailLog.created_at >= utcnow() - RETRY_FAILED_WINDOW,
+        )
+    ) or 0
+    return render(
+        request, "admin_health.html",
+        {
+            "alerts": health.open_alerts(db),
+            "open_jobs": open_jobs,
+            "recent_jobs": recent_jobs,
+            "outbox_counts": health.outbox_counts(db),
+            "failed_recent": failed_recent,
+            "last_success": last_success(),
+        },
+        user=user,
+    )
+
+
+@router.post("/admin/health/alerts/{alert_id}/acknowledge")
+def alert_acknowledge(
+    alert_id: int,
+    request: Request,
+    user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    alert = db.get(AdminAlert, alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    health.resolve_alert(db, alert.key, by_user=user)
+    flash(request, "Alert acknowledged.")
+    return RedirectResponse("/admin/health", status_code=303)
+
+
+@router.post("/admin/health/jobs/{job_id}/dismiss")
+def job_dismiss(
+    job_id: int,
+    request: Request,
+    user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    job = db.get(FailedJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status == "open":
+        health.dismiss(db, job, user)
+        db.commit()
+        if job.job == "intake":
+            health.sync_intake_alert(db)
+        flash(request, "Dismissed. The message stays labelled ticketing-failed in Gmail.")
+    return RedirectResponse("/admin/health", status_code=303)
+
+
+@router.post("/admin/health/jobs/{job_id}/retry")
+def job_retry(
+    job_id: int,
+    request: Request,
+    user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+    gateway: MailGateway = Depends(get_mail_gateway),
+):
+    """Re-run intake for one failed message, fetched by Gmail id (works past the 3-day poll window)."""
+    job = db.get(FailedJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.job != "intake" or job.status != "open" or not job.ref:
+        flash(request, "Only open intake failures can be retried here.")
+        return RedirectResponse("/admin/health", status_code=303)
+    ref = job.ref
+    try:
+        raw = gateway.fetch_one(ref)
+        res = intake.process_inbound(db, raw, get_classifier(get_settings()), gateway)
+        gateway.mark_processed(ref)
+        try:
+            gateway.unmark_failed(ref)
+        except Exception:  # the ticket exists; a stale label is harmless
+            pass
+    except Exception as exc:
+        db.rollback()
+        health.record_failure(db, "intake", ref, exc)
+        flash(request, f"Retry failed: {type(exc).__name__}: {str(exc)[:200]}")
+        return RedirectResponse("/admin/health", status_code=303)
+    health.resolve(db, f"intake:{ref}", by_user=user)
+    health.sync_intake_alert(db)
+    outbox.send_pending(db, gateway)
+    flash(request, f"Retried successfully: {res.action}" + (f" ({res.ticket.number})." if res.ticket else "."))
+    return RedirectResponse("/admin/health", status_code=303)

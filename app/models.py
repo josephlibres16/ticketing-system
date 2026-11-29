@@ -27,9 +27,13 @@ HISTORY_EVENTS = (
 EMAIL_DIRECTIONS = ("inbound", "outbound")
 EMAIL_KINDS = (
     "new_request", "requester_reply", "auto_reply", "status_update",
-    "agent_reply", "escalation", "ignored",
+    "agent_reply", "escalation", "ignored", "sla_reminder", "alert",
 )
-EMAIL_STATUSES = ("processed", "ignored", "queued", "sent", "logged", "failed")
+EMAIL_STATUSES = ("processed", "ignored", "queued", "sending", "sent", "logged", "failed")
+FAILED_JOB_KINDS = ("intake", "poll", "escalate")
+FAILED_JOB_STATUSES = ("open", "resolved", "dismissed")
+ALERT_STATUSES = ("open", "resolved")
+TRIAGE_SOURCES = ("llm", "keyword", "fallback")
 
 
 def _in(col: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -115,6 +119,7 @@ class Ticket(Base):
     escalation_level: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_escalated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=True)
     sla_breached: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sla_reminder_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     resolved_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=True)
     closed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
@@ -150,6 +155,7 @@ class EmailLog(Base):
         _in("status", EMAIL_STATUSES, "ck_email_status"),
         UniqueConstraint("direction", "message_id", name="uq_email_direction_message_id"),
         UniqueConstraint("direction", "gmail_id", name="uq_email_direction_gmail_id"),
+        UniqueConstraint("dedupe_key", name="uq_email_dedupe_key"),
         Index("ix_email_ticket", "ticket_id", "created_at"),
         Index("ix_email_outbox", "direction", "status"),
     )
@@ -172,6 +178,9 @@ class EmailLog(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     sent_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class Attachment(Base):
@@ -186,4 +195,72 @@ class Attachment(Base):
     stored: Mapped[bool] = mapped_column(Boolean, nullable=False)
     data = deferred(mapped_column(LargeBinary, nullable=True))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+
+
+class FailedJob(Base):
+    __tablename__ = "failed_jobs"
+    __table_args__ = (
+        _in("job", FAILED_JOB_KINDS, "ck_failed_jobs_job"),
+        _in("status", FAILED_JOB_STATUSES, "ck_failed_jobs_status"),
+        Index("ix_failed_jobs_status", "status", "job"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(160), unique=True, nullable=False)
+    job: Mapped[str] = mapped_column(String(10), nullable=False)
+    ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    error_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    error: Mapped[str] = mapped_column(Text, nullable=False)
+    first_failed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    last_failed_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    resolved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class AdminAlert(Base):
+    __tablename__ = "admin_alerts"
+    __table_args__ = (_in("status", ALERT_STATUSES, "ck_admin_alerts_status"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    message: Mapped[str] = mapped_column(String(300), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    last_emailed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    resolved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class TriageLog(Base):
+    __tablename__ = "triage_logs"
+    __table_args__ = (
+        _in("source", TRIAGE_SOURCES, "ck_triage_logs_source"),
+        Index("ix_triage_logs_ticket", "ticket_id"),
+        Index("ix_triage_logs_created", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    source: Mapped[str] = mapped_column(String(10), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    prompt_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    prompt_hash: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    input_chars: Mapped[int] = mapped_column(Integer, nullable=False)
+    parsed_ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    stop_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    raw_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    final_department: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    final_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    needs_triage: Mapped[bool] = mapped_column(Boolean, nullable=False)
 

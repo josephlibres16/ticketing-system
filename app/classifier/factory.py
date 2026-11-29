@@ -12,7 +12,9 @@ def get_classifier(settings: Settings) -> Classifier:
     if settings.CLASSIFIER_BACKEND.lower() != "llm" or not api_key:
         return KeywordClassifier()
     try:
-        primary = ClaudeClassifier(api_key=api_key, model=settings.CLASSIFIER_MODEL)
+        primary = ClaudeClassifier(
+            api_key=api_key, model=settings.CLASSIFIER_MODEL, effort=settings.CLASSIFIER_EFFORT
+        )
     except Exception as exc:  # SDK missing or client construction failed: intake must still work
         logging.getLogger(__name__).warning(
             "Claude classifier unavailable (%s); using keyword classifier", type(exc).__name__

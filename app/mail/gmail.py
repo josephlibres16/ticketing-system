@@ -20,12 +20,28 @@ logger = logging.getLogger("app.mail.gmail")
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 TOKEN_URI = "https://oauth2.googleapis.com/token"
 PROCESSED_LABEL = "ticketing-processed"
-POLL_QUERY = f"in:inbox -label:{PROCESSED_LABEL} newer_than:3d"
+FAILED_LABEL = "ticketing-failed"
+POLL_QUERY = f"in:inbox -label:{PROCESSED_LABEL} -label:{FAILED_LABEL} newer_than:3d"
 MAX_RESULTS = 25
 
 
 class GmailConfigError(RuntimeError):
     pass
+
+
+def is_channel_error(exc: BaseException) -> bool:
+    """True when the failure is the mail channel itself (auth/config), not this particular mail."""
+    if isinstance(exc, GmailConfigError):
+        return True
+    try:
+        from google.auth.exceptions import RefreshError
+
+        if isinstance(exc, RefreshError):
+            return True
+    except ImportError:  # pragma: no cover - google-auth is a hard dependency in prod
+        pass
+    resp = getattr(exc, "resp", None)  # googleapiclient.errors.HttpError
+    return getattr(resp, "status", None) == 401
 
 
 def build_service(settings: Settings):
@@ -70,7 +86,7 @@ class GmailGateway:
             settings = get_settings()
         self._settings = settings
         self._service = service
-        self._label_id_cache: str | None = None
+        self._label_ids: dict[str, str] = {}
         self._lock = threading.RLock()  # googleapiclient/httplib2 clients are not thread-safe
 
     @property
@@ -80,20 +96,20 @@ class GmailGateway:
         return self._service
 
     # ------------------------------------------------------------------ labels
-    def _label_id(self) -> str:
-        if self._label_id_cache:
-            return self._label_id_cache
+    def _label_id(self, name: str = PROCESSED_LABEL) -> str:
+        if name in self._label_ids:
+            return self._label_ids[name]
         labels = self.service.users().labels()
         for lab in labels.list(userId="me").execute().get("labels", []) or []:
-            if lab.get("name") == PROCESSED_LABEL:
-                self._label_id_cache = lab["id"]
-                return self._label_id_cache
+            if lab.get("name") == name:
+                self._label_ids[name] = lab["id"]
+                return lab["id"]
         created = labels.create(
             userId="me",
-            body={"name": PROCESSED_LABEL, "labelListVisibility": "labelShow", "messageListVisibility": "show"},
+            body={"name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show"},
         ).execute()
-        self._label_id_cache = created["id"]
-        return self._label_id_cache
+        self._label_ids[name] = created["id"]
+        return created["id"]
 
     # ------------------------------------------------------------------ inbound
     def fetch_new(self) -> list[RawInbound]:
@@ -121,8 +137,44 @@ class GmailGateway:
                 ).execute()
             except Exception:
                 # the label may have been deleted in the Gmail UI: look it up again next time
-                self._label_id_cache = None
+                self._label_ids.pop(PROCESSED_LABEL, None)
                 raise
+
+    def fetch_one(self, gmail_id: str) -> RawInbound:
+        """Fetch a single message by id (admin retry; works for messages older than the poll window)."""
+        with self._lock:
+            full = self.service.users().messages().get(userId="me", id=gmail_id, format="raw").execute()
+        return RawInbound(raw=_b64url_decode(full["raw"]), gmail_id=gmail_id, thread_id=full.get("threadId"))
+
+    def _modify_label(self, gmail_id: str, *, add: bool) -> None:
+        with self._lock:
+            label = self._label_id(FAILED_LABEL)
+            body = {"addLabelIds": [label]} if add else {"removeLabelIds": [label]}
+            try:
+                self.service.users().messages().modify(userId="me", id=gmail_id, body=body).execute()
+            except Exception:
+                self._label_ids.pop(FAILED_LABEL, None)
+                raise
+
+    def mark_failed(self, gmail_id: str) -> None:
+        """Park a poison message: it drops out of the poll query (SPEC 11.2)."""
+        self._modify_label(gmail_id, add=True)
+
+    def unmark_failed(self, gmail_id: str) -> None:
+        self._modify_label(gmail_id, add=False)
+
+    def find_sent(self, message_id: str) -> SendResult | None:
+        """Look up a mail we sent by its Message-ID (crash recovery, SPEC 11.1)."""
+        mid = message_id.strip().strip("<>")
+        with self._lock:
+            resp = self.service.users().messages().list(
+                userId="me", q=f"rfc822msgid:{mid}", maxResults=1
+            ).execute()
+        found = (resp.get("messages") or [])
+        if not found:
+            return None
+        return SendResult(message_id=normalize_message_id(mid), gmail_id=found[0].get("id"),
+                          thread_id=found[0].get("threadId"))
 
     # ------------------------------------------------------------------ outbound
     def send(self, msg: OutboundEmail) -> SendResult:
@@ -130,6 +182,8 @@ class GmailGateway:
         em["To"] = msg.to
         em["From"] = msg.from_addr or self._settings.SUPPORT_EMAIL
         em["Subject"] = msg.subject
+        if msg.message_id:
+            em["Message-ID"] = _angle(msg.message_id)
         refs: list[str] = []
         for r in ([msg.in_reply_to] if msg.in_reply_to else []) + list(msg.references):
             if r and _angle(r) not in refs:

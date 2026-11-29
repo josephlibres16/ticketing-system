@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.mail.factory import get_gateway
 from app.models import Department
-from app.scheduler import run_tick
+from app.scheduler import last_success, run_tick
 from app.services import intake, outbox
 
 router = APIRouter()
@@ -19,7 +19,13 @@ dev_router = APIRouter()
 @router.get("/healthz")
 def healthz(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
-    return {"status": "ok"}
+    last = last_success()
+    return {
+        "status": "ok",
+        # in-process memory: null means "unknown since restart"
+        "last_poll_ok": last["poll"].isoformat() if last["poll"] else None,
+        "last_escalate_ok": last["escalate"].isoformat() if last["escalate"] else None,
+    }
 
 
 @router.post("/internal/tick")

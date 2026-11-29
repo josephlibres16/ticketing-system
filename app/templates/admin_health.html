@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}System health - Helpdesk{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>System health</h1>
+</div>
+<p class="muted intro">Open alerts, background job failures, outbound email status and the last successful background runs.</p>
+
+<section class="card-section">
+  <h2>Open alerts</h2>
+  {% if alerts %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Alert</th><th>Message</th><th>Count</th><th>First seen</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+    {% for a in alerts %}
+      <tr>
+        <td class="nowrap">{{ a.key }}</td>
+        <td>{{ a.message }}</td>
+        <td>{{ a.count }}</td>
+        <td class="nowrap">{{ a.first_seen_at|localtime }}</td>
+        <td class="nowrap">{{ a.last_seen_at|localtime }}</td>
+        <td>
+          <form method="post" action="/admin/health/alerts/{{ a.id }}/acknowledge">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary">Acknowledge</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty-state"><p>No open alerts.</p></div>
+  {% endif %}
+</section>
+
+<section class="card-section">
+  <h2>Failed jobs</h2>
+  {% if open_jobs %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Job</th><th>Ref</th><th>Tries</th><th>Error</th><th>First failed</th><th>Last failed</th><th></th></tr></thead>
+    <tbody>
+    {% for j in open_jobs %}
+      <tr>
+        <td class="nowrap">{{ j.job }}</td>
+        <td class="nowrap">{{ j.ref or "-" }}</td>
+        <td>{{ j.attempts }}</td>
+        <td class="reasoning-cell">{{ j.error_type }}: {{ j.error }}</td>
+        <td class="nowrap">{{ j.first_failed_at|localtime }}</td>
+        <td class="nowrap">{{ j.last_failed_at|localtime }}</td>
+        <td>
+          <div class="route-form">
+            {% if j.job == "intake" %}
+            <form method="post" action="/admin/health/jobs/{{ j.id }}/retry"
+                  onsubmit="return confirm('Retry this intake job? The message will be fetched from Gmail and processed again.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit">Retry</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/admin/health/jobs/{{ j.id }}/dismiss"
+                  onsubmit="return confirm('Dismiss this failure? The message stays labelled failed in Gmail and must be handled by hand.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="secondary">Dismiss</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty-state"><p>No open failed jobs.</p></div>
+  {% endif %}
+  {% if recent_jobs %}
+  <details class="trend-details">
+    <summary>Recently closed ({{ recent_jobs|length }})</summary>
+    <ul>
+    {% for j in recent_jobs %}
+      <li>{{ j.job }} {{ j.ref or "" }}: {{ j.status }}, last failed {{ j.last_failed_at|localtime }}</li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card-section">
+  <h2>Outbound email</h2>
+  <p>
+    {% for status in ("queued", "sending", "sent", "logged", "failed") %}
+    <span class="badge kind">{{ status|label }}: {{ outbox_counts.get(status, 0) }}</span>
+    {% endfor %}
+  </p>
+  <p class="muted">
+    <a href="/admin/emails?direction=outbound&amp;status=failed">View failed emails</a>
+  </p>
+  {% if failed_recent %}
+  <form method="post" action="/admin/emails/retry-failed"
+        onsubmit="return confirm('Requeue {{ failed_recent }} failed email(s) from the last 7 days?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="secondary">Retry {{ failed_recent }} failed email(s)</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card-section">
+  <h2>Background jobs</h2>
+  <ul class="ticket-meta">
+    <li><span class="meta-label">Last successful poll</span>
+      {{ last_success["poll"]|localtime if last_success["poll"] else "unknown since restart" }}</li>
+    <li><span class="meta-label">Last successful escalation run</span>
+      {{ last_success["escalate"]|localtime if last_success["escalate"] else "unknown since restart" }}</li>
+  </ul>
+</section>
+{% endblock %}

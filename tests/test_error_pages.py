@@ -48,16 +48,21 @@ def test_logging_is_idempotent_stdout():
     assert "%(asctime)s" in fmt and "%(levelname)s" in fmt and "%(name)s" in fmt
 
 
-def test_outbox_failed_only_after_third_attempt(db, classifier, gateway):
+def test_outbox_failed_only_after_fifth_attempt(db, classifier, gateway):
+    from datetime import timedelta
+
+    from app.db import utcnow
     from app.services import intake
 
     intake.process_inbound(db, make_eml(), classifier, gateway)
     gateway.fail = True
-    for expected in ("queued", "queued", "failed"):
-        outbox.send_pending(db, gateway)
+    now = utcnow()
+    for expected in ("queued", "queued", "queued", "queued", "failed"):
+        outbox.send_pending(db, gateway, now)
+        now += timedelta(hours=3)  # past every backoff step
         row = db.scalar(select(EmailLog).where(EmailLog.direction == "outbound"))
         assert row.status == expected
-    assert row.attempts == 3 and row.error
+    assert row.attempts == 5 and row.error
     gateway.fail = False
-    assert outbox.send_pending(db, gateway) == 0  # failed rows are not retried again
-    assert db.scalar(select(EmailLog).where(EmailLog.direction == "outbound")).attempts == 3
+    assert outbox.send_pending(db, gateway, now) == 0  # failed rows are not retried again
+    assert db.scalar(select(EmailLog).where(EmailLog.direction == "outbound")).attempts == 5

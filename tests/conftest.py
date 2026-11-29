@@ -50,6 +50,15 @@ def gateway():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_llm_breaker():
+    from app.classifier.llm import DEFAULT_BREAKER
+
+    DEFAULT_BREAKER.reset()
+    yield
+    DEFAULT_BREAKER.reset()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_login_throttle():
     from app import security
 

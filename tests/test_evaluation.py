@@ -76,7 +76,8 @@ def test_report_contains_sections():
 
 def test_load_labeled_and_shipped_file(tmp_path):
     items = load_labeled(evaluation.DEFAULT_FILE)
-    assert len(items) == 30
+    assert len(items) == 80
+    assert len(load_labeled(evaluation.DEFAULT_FILE, tag="v1")) == 30
     assert {i.department for i in items} <= {"IT", "HR", "FIN", "UNCLEAR"}
     assert {i.priority for i in items} <= {"low", "medium", "high", "urgent"}
     p = tmp_path / "bad.jsonl"

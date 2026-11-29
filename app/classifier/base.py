@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -25,6 +25,8 @@ class Classification:
     source: str  # "llm" | "keyword"
     model: str | None = None
     raw: dict | None = None
+    # per-call diagnostics for triage_logs (latency, tokens, hashes); never part of equality
+    trace: dict | None = field(default=None, compare=False)
 
 
 class Classifier(Protocol):
@@ -33,3 +35,7 @@ class Classifier(Protocol):
 
 class ClassifierError(Exception):
     """Raised when a classifier cannot produce a valid result."""
+
+    def __init__(self, message: str = "", trace: dict | None = None):
+        super().__init__(message)
+        self.trace = trace

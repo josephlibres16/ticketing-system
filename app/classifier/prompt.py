@@ -1,4 +1,9 @@
-"""LLM prompt and tool schema (verbatim from SPEC.md section 5). Unused until Day 2."""
+"""LLM prompt and tool schema (verbatim from SPEC.md section 5)."""
+import hashlib
+import json
+
+# Bump on every prompt or tool change: triage_logs rows carry it, and git holds the text.
+PROMPT_VERSION = "v1"
 
 SYSTEM_PROMPT = """\
 You triage incoming emails for an internal company help desk. Each email is a request from an
@@ -95,3 +100,7 @@ CLASSIFY_TOOL = {
         },
     },
 }
+
+PROMPT_HASH = hashlib.sha256(
+    (SYSTEM_PROMPT + json.dumps(CLASSIFY_TOOL, sort_keys=True, separators=(",", ":"))).encode("utf-8")
+).hexdigest()[:16]

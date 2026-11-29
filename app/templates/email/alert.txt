@@ -1,0 +1,8 @@
+Hello $recipient_name,
+
+System alert: $alert_message
+
+Times seen so far: $count
+Details and actions: $link
+
+This is an automated internal alert. We send at most one alert email per issue every 6 hours.

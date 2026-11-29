@@ -30,15 +30,39 @@ class FakeGateway:
         self.sent: list[OutboundEmail] = []
         self.processed: list[str] = []
         self.fail = False
+        self.fail_exc: Exception | None = None  # raised by send() / fetch_new() when set (e.g. RefreshError)
+        self.failed_ids: set[str] = set()  # gmail ids parked via mark_failed
+        self.found_sent: dict[str, SendResult] = {}  # message_id -> result find_sent() should report
+        self.messages: dict[str, RawInbound] = {}  # gmail_id -> message for fetch_one()
+        self.find_calls: list[str] = []
+        self.send_attempts = 0  # counts every send() call, including failing ones
 
     def fetch_new(self):
-        out, self.inbox = self.inbox, []
+        if self.fail_exc is not None:
+            raise self.fail_exc
+        out, self.inbox = [m for m in self.inbox if m.gmail_id not in self.failed_ids], []
         return out
 
     def mark_processed(self, gmail_id):
         self.processed.append(gmail_id)
 
+    def mark_failed(self, gmail_id):
+        self.failed_ids.add(gmail_id)
+
+    def unmark_failed(self, gmail_id):
+        self.failed_ids.discard(gmail_id)
+
+    def fetch_one(self, gmail_id):
+        return self.messages[gmail_id]
+
+    def find_sent(self, message_id):
+        self.find_calls.append(message_id)
+        return self.found_sent.get(message_id)
+
     def send(self, msg: OutboundEmail) -> SendResult:
+        self.send_attempts += 1
+        if self.fail_exc is not None:
+            raise self.fail_exc
         if self.fail:
             raise RuntimeError("boom")
         self.sent.append(msg)

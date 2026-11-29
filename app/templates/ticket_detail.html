@@ -83,6 +83,7 @@
   <div class="action-grid">
   <form method="post" action="/tickets/{{ ticket.number }}/reply" class="action-card">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="idem" value="{{ reply_nonce }}">
     <label>Reply to requester (emailed)
       <textarea name="body" rows="4" maxlength="10000" required></textarea>
     </label>

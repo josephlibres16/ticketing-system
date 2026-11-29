@@ -25,7 +25,7 @@ def gmail(svc):
 
 def test_query_uses_label_not_unread():
     assert PROCESSED_LABEL == "ticketing-processed"
-    assert POLL_QUERY == "in:inbox -label:ticketing-processed newer_than:3d"
+    assert POLL_QUERY == "in:inbox -label:ticketing-processed -label:ticketing-failed newer_than:3d"
 
 
 def test_fetch_new_oldest_first_with_ids(svc, gmail):

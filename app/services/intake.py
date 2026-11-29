@@ -1,6 +1,7 @@
 """Inbound email pipeline: dedupe, ignore rules, threading, classify, create, auto-reply."""
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -9,6 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import logctx
 from app.classifier.base import Classifier, EmailInput
 from app.classifier.keyword import KeywordClassifier
 from app.classifier.policy import apply_policy
@@ -16,8 +18,10 @@ from app.config import get_settings
 from app.db import utcnow
 from app.mail.base import MailGateway, RawInbound
 from app.mail.parser import ParsedEmail, parse_eml
-from app.models import Attachment, Department, EmailLog, Ticket, User
+from app.models import Attachment, Department, EmailLog, Ticket, TriageLog, User
 from app.services import outbox, routing, tickets
+
+logger = logging.getLogger("app.intake")
 
 TICKET_RE = re.compile(r"\[(TKT-\d{4}-\d{5})\]")
 IGNORED_SENDER_RE = re.compile(r"mailer-daemon|postmaster|no-?reply", re.IGNORECASE)
@@ -152,9 +156,11 @@ def process_inbound(
     if existing:
         return IntakeResult("duplicate", db.get(Ticket, existing.ticket_id) if existing.ticket_id else None)
 
+    bound: list[tuple] = []
     try:
-        result = _process_new(db, raw, p, classifier, settings, now)
+        result = _process_new(db, raw, p, classifier, settings, now, bound)
         db.commit()
+        logger.info("inbound processed", extra={"event": "intake", "action": result.action})
         return result
     except IntegrityError:
         db.rollback()
@@ -165,9 +171,44 @@ def process_inbound(
     except Exception:
         db.rollback()  # never leave a half-written ticket in the caller's session
         raise
+    finally:
+        for tokens in reversed(bound):
+            logctx.reset_ticket(tokens)
 
 
-def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeResult:
+def _triage_log(ticket: Ticket, email: EmailInput, c, decision, now) -> TriageLog:
+    """One row per classification (SPEC 11.6). No prompt or email text: only hashes and sizes."""
+    from app.classifier.llm import input_fingerprint
+    from app.classifier.prompt import PROMPT_HASH, PROMPT_VERSION
+
+    t = c.trace or {}
+    input_hash, input_chars = input_fingerprint(email)
+    return TriageLog(
+        ticket_id=ticket.id,
+        created_at=now,
+        source=t.get("source") or c.source,
+        model=(t.get("model") or c.model),
+        prompt_version=t.get("prompt_version") or PROMPT_VERSION,
+        prompt_hash=t.get("prompt_hash") or PROMPT_HASH,
+        input_hash=t.get("input_hash") or input_hash,
+        input_chars=t.get("input_chars") or input_chars,
+        parsed_ok=bool(t.get("parsed_ok", True)),  # keyword results always "parse"
+        stop_reason=(t.get("stop_reason") or None),
+        latency_ms=int(t.get("latency_ms") or 0),
+        input_tokens=t.get("input_tokens"),
+        output_tokens=t.get("output_tokens"),
+        request_id=t.get("request_id"),
+        error=(t.get("error") or None) and str(t["error"])[:500],
+        raw_response=t.get("raw_response"),
+        final_department=decision.department_code,
+        final_confidence=decision.confidence,
+        needs_triage=decision.needs_triage,
+    )
+
+
+def _process_new(db, raw, p: ParsedEmail, classifier, settings, now, bound: list | None = None) -> IntakeResult:
+    bound = bound if bound is not None else []
+
     # ignore rules
     reason = _ignore_reason(p, settings.SUPPORT_EMAIL)
     if reason:
@@ -179,6 +220,7 @@ def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeRe
     followup_of: str | None = None
     ticket = _find_thread_ticket(db, p, raw)
     if ticket is not None:
+        bound.append(logctx.set_ticket(ticket))
         from_requester = p.from_addr == ticket.requester_email
         staff = None
         if not from_requester:
@@ -247,9 +289,11 @@ def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeRe
         gmail_thread_id=raw.thread_id,
         now=now,
     )
+    bound.append(logctx.set_ticket(ticket))
     log = _inbound_log(p, raw, "new_request", "processed", ticket, now)
     db.add(log)
     _save_attachments(db, p, log, ticket, now)
+    db.add(_triage_log(ticket, email, c, decision, now))
 
     # auto-reply with loop guard
     recent = db.scalars(
@@ -272,5 +316,6 @@ def _process_new(db, raw, p: ParsedEmail, classifier, settings, now) -> IntakeRe
             },
             in_reply_to=p.message_id,
             now=now,
+            dedupe_key=f"auto:{ticket.id}",
         )
     return IntakeResult("created", ticket)

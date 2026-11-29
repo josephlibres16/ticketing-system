@@ -128,27 +128,76 @@ def ingest(db: Session, patterns: list[str]) -> Counter:
     return counts
 
 
-def run_eval(backend: str, file: str | None, threshold: float | None) -> int:
+def run_eval(
+    backend: str,
+    file: str | None,
+    threshold: float | None,
+    *,
+    model: str | None = None,
+    compare: str | None = None,
+    effort: str | None = None,
+    split: str = "all",
+    tag: str | None = None,
+    out: str | None = None,
+) -> int:
+    import json
+    import time
+
     from app import evaluation
     from app.classifier.keyword import KeywordClassifier
+    from app.classifier.llm import ClaudeClassifier, FallbackClassifier
+    from app.classifier.prompt import PROMPT_HASH, PROMPT_VERSION
 
     settings = get_settings()
     path = Path(file) if file else evaluation.DEFAULT_FILE
     try:
-        items = evaluation.load_labeled(path)
+        items = evaluation.load_labeled(path, split=split, tag=tag)
     except (OSError, ValueError) as exc:
         print(f"eval: {exc}", file=sys.stderr)
         return 1
+    if not items:
+        print("eval: no rows match --split/--tag", file=sys.stderr)
+        return 1
+    models = [m.strip() for m in compare.split(",") if m.strip()] if compare else []
+    if models:
+        backend = "llm"
+    th = settings.CLASSIFIER_CONFIDENCE_THRESHOLD if threshold is None else threshold
+    effort = (effort or settings.CLASSIFIER_EFFORT).lower()
+    meta = {
+        "effort": effort, "split": split, "tag": tag, "date": time.strftime("%Y-%m-%d"),
+        "prompt_version": PROMPT_VERSION, "prompt_hash": PROMPT_HASH,
+    }
+
     if backend == "llm":
-        if not settings.ANTHROPIC_API_KEY.get_secret_value().strip():
+        api_key = settings.ANTHROPIC_API_KEY.get_secret_value().strip()
+        if not api_key:
             print("eval: --backend llm needs ANTHROPIC_API_KEY (use --backend keyword to run offline)", file=sys.stderr)
             return 2
-        classifier = get_classifier(settings.model_copy(update={"CLASSIFIER_BACKEND": "llm"}))
+        run_models = models or [model or settings.CLASSIFIER_MODEL]
+        results: dict[str, dict] = {}
+        for m in run_models:
+            # breaker=False: one bad stretch must not silently turn the rest of the run into keywords
+            clf = FallbackClassifier(
+                ClaudeClassifier(api_key=api_key, model=m, effort=effort), KeywordClassifier(), breaker=False
+            )
+            results[m] = evaluation.evaluate(items, clf, th)
     else:
-        classifier = KeywordClassifier()
-    th = settings.CLASSIFIER_CONFIDENCE_THRESHOLD if threshold is None else threshold
-    res = evaluation.evaluate(items, classifier, th)
-    print(evaluation.format_report(res, backend, str(path)))
+        results = {"keyword": evaluation.evaluate(items, KeywordClassifier(), th)}
+        run_models = ["keyword"]
+
+    if models:
+        print(evaluation.format_compare(results, meta))
+    for m, res in results.items():
+        if models:
+            print()
+        print(evaluation.format_report(res, backend, str(path), {**meta, "model": None if m == "keyword" else m}))
+    if out:
+        payload = {
+            m: {"meta": {**meta, "model": None if m == "keyword" else m, "threshold": th, "backend": backend},
+                "headline": evaluation.headline(r), "predictions": r["predictions"]}
+            for m, r in results.items()
+        }
+        Path(out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return 0
 
 
@@ -165,11 +214,21 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--backend", choices=("keyword", "llm"), default="keyword")
     p_eval.add_argument("--file", default=None, help="labeled JSONL (default samples/eval/labeled.jsonl)")
     p_eval.add_argument("--threshold", type=float, default=None, help="override CLASSIFIER_CONFIDENCE_THRESHOLD")
+    p_eval.add_argument("--model", default=None, help="override CLASSIFIER_MODEL for this run (implies llm backend use)")
+    p_eval.add_argument("--compare", default=None, help="comma-separated model ids, e.g. claude-haiku-5-5,claude-sonnet-5-5")
+    p_eval.add_argument("--effort", choices=("low", "medium", "high"), default=None, help="output_config effort (default CLASSIFIER_EFFORT)")
+    p_eval.add_argument("--split", choices=("dev", "test", "all"), default="all", help="dataset split (prompt changes may only be judged on dev)")
+    p_eval.add_argument("--tag", default=None, help="only rows carrying this tag, e.g. v1")
+    p_eval.add_argument("--out", default=None, help="write per-row predictions and headline numbers to this JSON file")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO if getattr(args, "verbose", False) else logging.WARNING)
     if args.cmd == "eval":
-        return run_eval(args.backend, args.file, args.threshold)
+        backend = "llm" if (args.model and args.backend == "keyword") else args.backend
+        return run_eval(
+            backend, args.file, args.threshold, model=args.model, compare=args.compare,
+            effort=args.effort, split=args.split, tag=args.tag, out=args.out,
+        )
     if args.cmd in ("poll", "escalate"):
         from app.scheduler import run_tick
 

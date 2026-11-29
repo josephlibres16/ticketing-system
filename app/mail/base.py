@@ -21,6 +21,7 @@ class OutboundEmail:
     references: list[str] = field(default_factory=list)
     thread_id: str | None = None
     auto_submitted: bool = True
+    message_id: str | None = None  # our own Message-ID (no angle brackets); lets us find the mail later
 
 
 @dataclass
@@ -36,3 +37,11 @@ class MailGateway(Protocol):
     def mark_processed(self, gmail_id: str) -> None: ...
 
     def send(self, msg: OutboundEmail) -> SendResult: ...
+
+    def find_sent(self, message_id: str) -> SendResult | None: ...
+
+    def fetch_one(self, gmail_id: str) -> RawInbound: ...
+
+    def mark_failed(self, gmail_id: str) -> None: ...
+
+    def unmark_failed(self, gmail_id: str) -> None: ...

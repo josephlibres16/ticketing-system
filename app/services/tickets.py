@@ -58,15 +58,23 @@ def latest_inbound_message_id(db: Session, ticket: Ticket) -> str | None:
     )
 
 
-def queue_status_update(db: Session, ticket: Ticket, update: str, now: datetime | None = None) -> EmailLog:
+def queue_status_update(
+    db: Session, ticket: Ticket, update: str, now: datetime | None = None, *, history_id: int
+) -> EmailLog | None:
+    """`history_id` is the ticket_status_history row written for this event (it keys the dedupe)."""
     return outbox.queue_email(
         db, ticket, "status_update", ticket.requester_email, "status_update",
         {
             "requester_name": ticket.requester_name or ticket.requester_email,
             "update": update,
             "status_label": STATUS_LABELS.get(ticket.status, ticket.status),
+            "resolved_note": (
+                "\nReply within 7 days to reopen; after that, a reply opens a new request.\n"
+                if ticket.status == "resolved" else ""
+            ),
         },
         reply=True, in_reply_to=latest_inbound_message_id(db, ticket), now=now,
+        dedupe_key=f"status:{ticket.id}:{history_id}",
     )
 
 
@@ -149,7 +157,7 @@ def create_ticket(
         classifier_model=classification.model,
         classifier_confidence=decision.confidence,
         classifier_reasoning=reasoning or None,
-        classifier_raw=json.dumps(asdict(classification), default=str),
+        classifier_raw=json.dumps({k: v for k, v in asdict(classification).items() if k != "trace"}, default=str),
         predicted_department_code=classification.department,
         predicted_priority=classification.priority,
         classification_overridden=False,
@@ -174,13 +182,19 @@ def create_ticket(
     if ticket.priority == "urgent" and dept is not None and dept.lead_user_id:
         lead = db.get(User, dept.lead_user_id)
         if lead is not None and lead.is_active:
-            outbox.queue_escalation_email(db, ticket, lead, "Urgent ticket created", now)
+            outbox.queue_escalation_email(
+                db, ticket, lead, "Urgent ticket created", now,
+                dedupe_key=f"headsup:{ticket.id}:d{dept.id}:u{lead.id}",
+            )
     elif ticket.priority == "urgent" and dept is None and classification.is_request:
         # An urgent ticket in triage has no department lead to warn, and its 1 h SLA runs
         # while it waits: tell the admins now (spam / non-requests are excluded).
         admins = db.scalars(select(User).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id))
         for admin in admins:
-            outbox.queue_escalation_email(db, ticket, admin, "Urgent ticket waiting in the triage queue", now)
+            outbox.queue_escalation_email(
+                db, ticket, admin, "Urgent ticket waiting in the triage queue", now,
+                dedupe_key=f"headsup:{ticket.id}:d0:u{admin.id}",
+            )
     return ticket
 
 
@@ -229,17 +243,18 @@ def transition(
         ticket.resolved_at = None  # reopened
     if actor is not None:
         ticket.last_agent_activity_at = now
-    add_history(
+    hist = add_history(
         db, ticket, "status_change",
         from_status=from_status, to_status=to_status,
         actor=actor, actor_label=actor_label, note=note, now=now,
     )
+    db.flush()  # the history id keys the status_update dedupe key
     if notify is None:
         notify = actor_label != "requester"
     reopened = from_status == "resolved" and to_status == "open"
     if notify and (to_status in NOTIFY_STATUSES or reopened):
         text = "Your ticket has been reopened." if reopened else f"The status of your ticket is now: {STATUS_LABELS[to_status]}."
-        queue_status_update(db, ticket, text, now)
+        queue_status_update(db, ticket, text, now, history_id=hist.id)
     db.flush()
     return ticket
 
@@ -283,6 +298,7 @@ def set_priority(db: Session, ticket: Ticket, priority: str, actor: User, now: d
     ticket.priority = priority
     ticket.classification_overridden = True
     routing.compute_sla(ticket)
+    ticket.sla_reminder_sent_at = None  # new deadline re-arms the 80 % reminder
     _touch_agent(ticket, now)
     add_history(db, ticket, "priority_change", actor=actor, note=f"{old} -> {priority}", now=now)
     db.flush()
@@ -303,8 +319,10 @@ def change_department(
     ticket.department_id = dept.id
     ticket.assignee_id = None
     ticket.escalation_level = 0
+    ticket.sla_reminder_sent_at = None  # new owner re-arms the 80 % reminder
     ticket.classification_overridden = True
-    add_history(db, ticket, "department_change", actor=actor, note=f"{old} -> {dept.code}", now=now)
+    dept_hist = add_history(db, ticket, "department_change", actor=actor, note=f"{old} -> {dept.code}", now=now)
+    db.flush()
     if was_triage:
         transition(db, ticket, "open", actor, note="Routed out of triage", now=now, notify=False)
     route_ticket(db, ticket, now=now)
@@ -313,20 +331,34 @@ def change_department(
     if ticket.priority == "urgent" and dept.lead_user_id and dept.lead_user_id != actor.id:
         lead = db.get(User, dept.lead_user_id)
         if lead is not None and lead.is_active:
-            outbox.queue_escalation_email(db, ticket, lead, "Urgent ticket routed to your department", now)
-    queue_status_update(db, ticket, f"Your request has been routed to {dept.name}.", now)
+            outbox.queue_escalation_email(
+                db, ticket, lead, "Urgent ticket routed to your department", now,
+                dedupe_key=f"headsup:{ticket.id}:d{dept.id}:u{lead.id}",
+            )
+    queue_status_update(db, ticket, f"Your request has been routed to {dept.name}.", now, history_id=dept_hist.id)
     db.flush()
     return ticket
 
 
-def post_reply(db: Session, ticket: Ticket, body: str, actor: User, now: datetime | None = None) -> EmailLog:
-    """Public reply: emails the requester, stamps first response, moves open -> in_progress."""
+def post_reply(
+    db: Session, ticket: Ticket, body: str, actor: User, now: datetime | None = None, *, idem: str | None = None
+) -> EmailLog | None:
+    """Public reply: emails the requester, stamps first response, moves open -> in_progress.
+
+    `idem` is the form's hidden nonce. A repeat submit returns None before anything is written,
+    so there is no second email and no second timeline entry.
+    """
     now = now or utcnow()
     if ticket.status == "closed":
         raise InvalidChange("Ticket is closed")
     body = (body or "").strip()
     if not body:
         raise InvalidChange("Reply cannot be empty")
+    key = f"reply:{ticket.id}:{idem}" if idem else None
+    if key is not None and outbox.key_exists(db, key):
+        return None
+    note = add_history(db, ticket, "note", actor=actor, note=f"Public reply sent to {ticket.requester_email}", now=now)
+    db.flush()
     row = outbox.queue_email(
         db, ticket, "agent_reply", ticket.requester_email, "agent_reply",
         {
@@ -335,11 +367,11 @@ def post_reply(db: Session, ticket: Ticket, body: str, actor: User, now: datetim
             "body": body,
         },
         reply=True, in_reply_to=latest_inbound_message_id(db, ticket), now=now,
+        dedupe_key=key or f"reply:{ticket.id}:h{note.id}",
     )
     if ticket.first_responded_at is None:
         ticket.first_responded_at = now
     _touch_agent(ticket, now)
-    add_history(db, ticket, "note", actor=actor, note=f"Public reply sent to {ticket.requester_email}", now=now)
     if ticket.status == "open":
         transition(db, ticket, "in_progress", actor, note="First reply sent", now=now, notify=False)
     db.flush()

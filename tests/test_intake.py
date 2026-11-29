@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 from sqlalchemy import select
 
+from app.db import utcnow
 from app.mail.base import RawInbound
 from app.models import Department, EmailLog, Ticket, TicketStatusHistory
 from app.services import intake, outbox, tickets
@@ -158,10 +161,12 @@ def test_auto_reply_loop_guard(db, classifier, gateway):
 def test_send_failure_retries_then_fails(db, classifier, gateway):
     run(db, make_eml(), classifier, gateway)
     gateway.fail = True
-    for _ in range(3):
-        outbox.send_pending(db, gateway)
+    now = utcnow()
+    for _ in range(5):
+        outbox.send_pending(db, gateway, now)
+        now += timedelta(hours=3)
     row = db.scalar(select(EmailLog).where(EmailLog.direction == "outbound"))
-    assert row.status == "failed" and row.attempts == 3 and "boom" in row.error
+    assert row.status == "failed" and row.attempts == 5 and "boom" in row.error
     assert db.query(Ticket).count() == 1  # ticket unaffected
 
 

@@ -36,7 +36,8 @@ def utcnow() -> datetime:
 
 def make_engine(url: str | None = None):
     url = url or get_settings().DATABASE_URL
-    kwargs = {}
+    # hide_parameters: SQLAlchemy errors would otherwise print bound parameters (email bodies) into logs
+    kwargs: dict = {"hide_parameters": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
     return create_engine(url, **kwargs)

@@ -59,12 +59,23 @@ class _Messages:
     def list(self, userId, q=None, maxResults=None):
         self.svc.list_calls.append({"userId": userId, "q": q, "maxResults": maxResults})
         processed = self.svc.label_store.get("ticketing-processed")
+        failed = self.svc.label_store.get("ticketing-failed")
 
         def run():
+            if q and q.startswith("rfc822msgid:"):
+                want = q.split(":", 1)[1].strip("<>").lower()
+                hits = []
+                for i, m in self.svc.store.items():
+                    hdr = BytesParser(policy=policy.default).parsebytes(m["raw"]).get("Message-ID")
+                    if hdr and str(hdr).strip().strip("<>").lower() == want:
+                        hits.append({"id": i, "threadId": m["threadId"]})
+                return {"messages": hits[:maxResults]} if hits else {}
             ids = [
                 {"id": i, "threadId": m["threadId"]}
                 for i, m in self.svc.store.items()
-                if "INBOX" in m["labels"] and not (processed and processed in m["labels"])
+                if "INBOX" in m["labels"]
+                and not (processed and processed in m["labels"])
+                and not (failed and failed in m["labels"] and "-label:ticketing-failed" in (q or ""))
             ]
             return {"messages": list(reversed(ids))}  # newest first, like Gmail
 

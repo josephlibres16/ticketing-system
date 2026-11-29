@@ -20,7 +20,8 @@
         {% if user.role in ("lead", "admin") %}<li><a href="/triage">Triage</a></li>{% endif %}
         {% if user.role == "admin" %}<li><a href="/admin/ingest">Ingest</a></li>
         <li><a href="/admin/users">Users</a></li>
-        <li><a href="/admin/emails">Emails</a></li>{% endif %}
+        <li><a href="/admin/emails">Emails</a></li>
+        <li><a href="/admin/health">Health</a></li>{% endif %}
       </ul>
       <div class="nav-user">
         <span class="user-name">{{ user.name }}</span>
@@ -33,6 +34,7 @@
     </nav>
   </header>
   <main class="container">
+    {% if admin_alerts %}<p role="alert" class="admin-alert-banner">{{ admin_alerts|length }} system alert{{ "s" if admin_alerts|length != 1 }}: {{ admin_alerts[0].message }}, <a href="/admin/health">View</a></p>{% endif %}
     {% if flash %}<p role="status" class="flash">{{ flash }}</p>{% endif %}
     {% block content %}{% endblock %}
   </main>

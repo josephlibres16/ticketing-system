@@ -1,0 +1,11 @@
+Hello $recipient_name,
+
+Ticket $number has no first response yet, and 80% of its response time has passed.
+
+Subject: $ticket_subject
+Priority: $priority
+First response due: $due
+
+Open the ticket: $link
+
+This is an automated internal reminder.
